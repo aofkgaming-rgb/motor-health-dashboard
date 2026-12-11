@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { CheckCircle2, MinusCircle } from 'lucide-react';
-import type { Alert, PublicConfig, ServerState, TelemetryRow } from '../types';
+import type { Alert, AuthUser, PublicConfig, ServerState, TelemetryRow } from '../types';
+import { sees } from '../lib/access';
 import { FEATURE_KEYS } from '../shared/contract';
 import { INFO, PARAMS } from '../content/info';
 import { ago } from '../lib/format';
@@ -9,12 +10,14 @@ import { dateTime, fmt } from '../lib/format';
 import { isStale } from './Overview';
 
 export function EdgeAi({
+  user,
   rows,
   latest,
   state,
   config,
   alerts,
 }: {
+  user: AuthUser;
   rows: TelemetryRow[];
   latest: TelemetryRow | null;
   state: ServerState | null;
@@ -56,8 +59,13 @@ export function EdgeAi({
 
   return (
     <div className="space-y-4">
+      {state?.activeSource === 'bench' && (
+        <p className="card px-4 py-3 text-[13px]" style={{ background: 'var(--warn-soft)', color: 'var(--warn-ink)' }}>
+          Bench test mode: the model does not run and no motor fault is classified. The model inputs below are live bench readings, shown so the feature pipeline can be checked.
+        </p>
+      )}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card title="Latest prediction" info={INFO.cls} className="lg:col-span-2">
+        {sees(user, 'ai.latest') && <Card title="Latest prediction" info={INFO.cls} className="lg:col-span-2">
           {latest ? (
             <div className={stale ? 'opacity-60' : ''}>
               <div className="text-[30px] font-semibold tracking-tight">{latest.cls ?? <span className="text-[var(--muted)]">No output</span>}</div>
@@ -84,9 +92,9 @@ export function EdgeAi({
           ) : (
             <EmptyNote title="No prediction yet">Predictions appear when the device sends its first row.</EmptyNote>
           )}
-        </Card>
+        </Card>}
 
-        <Card title="Model status">
+        {sees(user, 'ai.status') && <Card title="Model status">
           <KeyValue
             rows={[
               ['Runs on', 'ESP32 Board B (on-device)'],
@@ -99,7 +107,7 @@ export function EdgeAi({
                 modelLabel === 'rules'
                   ? 'Rule-based fallback'
                   : modelLabel === 'demo'
-                    ? 'Demo simulation'
+                    ? (sees(user, 'all.demo') ? 'Demo simulation' : '—')
                     : modelLabel
                       ? 'Trained model'
                       : 'Unknown',
@@ -107,11 +115,11 @@ export function EdgeAi({
               ['Validation metrics', mi?.validation || 'Not available'],
             ]}
           />
-        </Card>
+        </Card>}
       </section>
 
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card title="Model inputs in the latest row">
+        {sees(user, 'ai.inputs') && <Card title="Model inputs in the latest row">
           {latest ? (
             <ul className="divide-y divide-[var(--border)]">
               {FEATURE_KEYS.map((k) => {
@@ -140,13 +148,13 @@ export function EdgeAi({
           ) : (
             <EmptyNote title="No row yet" />
           )}
-          <p className="text-[12px] text-[var(--muted)] mt-3">
+          <p className="help text-[12px] text-[var(--muted)] mt-3">
             Jitter and temperature rise rate are monitored against the baseline instead of being model inputs, because the public training
             datasets do not contain them.
           </p>
-        </Card>
+        </Card>}
 
-        <Card title={`Class share, last ${Math.max(1, Math.round(rows.length / 60))} min`}>
+        {sees(user, 'ai.share') && <Card title={`Class share, last ${Math.max(1, Math.round(rows.length / 60))} min`}>
           {dist.total ? (
             <ul className="space-y-2.5">
               {dist.items.map(([cls, n]) => (
@@ -166,12 +174,12 @@ export function EdgeAi({
           ) : (
             <EmptyNote title="No class outputs in this window" />
           )}
-        </Card>
+        </Card>}
       </section>
 
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card title="Prediction changes" info={INFO.predictionLog} bodyClass="p-0">
-          <p className="px-4 pt-3 pb-2 text-[12.5px] text-[var(--text-2)] border-b border-[var(--border)]">
+        {sees(user, 'ai.changes') && <Card title="Prediction changes" info={INFO.predictionLog} bodyClass="p-0">
+          <p className="help px-4 pt-3 pb-2 text-[12.5px] text-[var(--text-2)] border-b border-[var(--border)]">
             Each line is a moment when the model’s answer changed, for example from <em>Healthy</em> to <em>Imbalance</em>. “Lasted” is how
             long the previous answer was held.
             {isDemo && (
@@ -209,10 +217,12 @@ export function EdgeAi({
               <EmptyNote title="No changes recorded">Each change of the model output is listed here.</EmptyNote>
             </div>
           )}
-        </Card>
-        <Card title="How the health decision is made">
-          <InfoBlock content={INFO.health} />
-        </Card>
+        </Card>}
+        {sees(user, 'ai.how') && (
+          <Card title="How the health decision is made">
+            <InfoBlock content={INFO.health} />
+          </Card>
+        )}
       </section>
     </div>
   );

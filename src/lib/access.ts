@@ -24,6 +24,13 @@ export function can(user: AuthUser | null, p: Permission | 'admin' | null): bool
   return user.permissions.includes(p);
 }
 
+/** Whether this user sees a screen section (Administration → Permissions → What each role sees). */
+export function sees(user: AuthUser | null, key: string): boolean {
+  if (!user) return false;
+  if (user.role === 'ADMIN') return true;
+  return !(user.hidden || []).includes(key);
+}
+
 export function canOpen(user: AuthUser | null, page: PageKey) {
   return can(user, PAGE_PERMISSION[page]);
 }

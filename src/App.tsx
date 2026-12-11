@@ -5,7 +5,7 @@ import { Shell } from './components/Shell';
 import { Card, EmptyNote } from './components/ui';
 import { useLive } from './lib/useLive';
 import { useConfig } from './lib/params';
-import { canOpen, PAGE_PERMISSION } from './lib/access';
+import { canOpen, PAGE_PERMISSION, sees } from './lib/access';
 import { Overview } from './pages/Overview';
 import { Parameters } from './pages/Parameters';
 import { EdgeAi } from './pages/EdgeAi';
@@ -94,6 +94,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live.ticks.me, live.ticks.config]);
 
+  useEffect(() => {
+    document.documentElement.dataset.help = user && !sees(user, 'all.help') ? 'off' : 'on';
+  }, [user]);
+
   if (checking) {
     return <div className="min-h-full flex items-center justify-center text-[13px] text-[var(--text-2)]">Checking your session…</div>;
   }
@@ -137,7 +141,16 @@ export default function App() {
               </button>
             }
           >
-            Ask the admin if you need it. The admin can change what each role may do in Administration → Permissions.
+            Ask the admin if you need it
+            {user.contactEmail ? (
+              <>
+                {': '}
+                <a className="text-[var(--accent-ink)] hover:underline" href={`mailto:${user.contactEmail}`}>
+                  {user.contactEmail}
+                </a>
+              </>
+            ) : null}
+            .
           </EmptyNote>
         </Card>
       ) : (

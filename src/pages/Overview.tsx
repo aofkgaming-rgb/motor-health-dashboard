@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, CircleDashed, Wrench } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, CircleDashed, FlaskConical, Wrench } from 'lucide-react';
 import type { Alert, AuthUser, PageKey, PublicConfig, ServerState, TelemetryRow } from '../types';
 import { FeatureKey, severityFromZ } from '../shared/contract';
 import { limitSeverity, MaintenanceRecord } from '../shared/settings';
@@ -10,7 +10,7 @@ import { ago, clockTime, currentImbalance, fmt } from '../lib/format';
 import { useNow } from '../components/Shell';
 import { AlertRow } from './Alerts';
 import { allViews, featureViews, maxCurrent, ParamView } from '../lib/params';
-import { can, canOpen } from '../lib/access';
+import { can, canOpen, sees } from '../lib/access';
 
 export function featureSeverity(row: TelemetryRow | null, key: FeatureKey | string) {
   if (!row) return 'unavailable' as const;
@@ -18,7 +18,7 @@ export function featureSeverity(row: TelemetryRow | null, key: FeatureKey | stri
 }
 
 export function isStale(state: ServerState | null) {
-  return !!state && state.activeSource === 'device' && state.deviceStatus !== 'LIVE';
+  return !!state && state.activeSource !== 'demo' && state.deviceStatus !== 'LIVE';
 }
 
 type Overall = 'healthy' | 'warning' | 'critical' | 'unknown';
@@ -42,6 +42,27 @@ function overallStatus(r: TelemetryRow, views: ParamView[]): { level: Overall; r
   if (level === 'healthy' && sev !== 'normal' && !r.cls) level = 'unknown';
   return { level, reasons };
 }
+
+/** Shown instead of a health status while bench-test rows are the newest real data. */
+const BENCH_BANNER = {
+  title: 'BENCH TEST MODE — MOTOR NOT CONNECTED',
+  action: 'These are real sensor readings from the bench, not from a motor. No health decision is made, and current measurement is disabled.',
+  bg: 'var(--warn-soft)',
+  ink: 'var(--warn-ink)',
+  color: 'var(--warn)',
+  Icon: FlaskConical,
+};
+
+/** Bench extras sent by ESP32_B_Dashboard_Test, with their units and decimals. */
+const BENCH_VALUES: [string, string, string, number][] = [
+  ['t_amb_c', 'Ambient temperature', '°C', 2],
+  ['t_diff_c', 'Object − ambient', '°C', 2],
+  ['fs_hz', 'Vibration sample rate', 'Hz', 0],
+  ['ax_g', 'X acceleration (mean)', 'g', 3],
+  ['ay_g', 'Y acceleration (mean)', 'g', 3],
+  ['az_g', 'Z acceleration (mean)', 'g', 3],
+  ['pulses', 'Hall pulses since start', '', 0],
+];
 
 const BANNER: Record<Overall, { title: string; action: string; bg: string; ink: string; color: string; Icon: any }> = {
   healthy: {
@@ -141,15 +162,17 @@ export function Overview({
       <Card title="Motor health">
         <EmptyNote title="Waiting for the first data row">
           {state?.deviceStatus === 'NEVER_CONNECTED'
-            ? `No device has sent data since the server started. Power Board B and check its Wi-Fi${can(user, 'demo.control') ? ', or start the demo from the Device page' : ''}.`
+            ? `No device has sent data since the server started. Power Board B and check its Wi-Fi${can(user, 'demo.control') && sees(user, 'all.demo') ? ', or start the demo from the Device page' : ''}.`
             : 'The device is connected but no row has arrived yet.'}
         </EmptyNote>
       </Card>
     );
   }
 
+  const bench = state?.activeSource === 'bench' || latest.source === 'bench';
   const st = overallStatus(latest, views);
-  const B = BANNER[stale ? 'unknown' : st.level];
+  const B = bench ? BENCH_BANNER : BANNER[stale ? 'unknown' : st.level];
+  const ex = (latest.extra ?? {}) as Record<string, number>;
   const meanA = [latest.i_l1_a, latest.i_l2_a, latest.i_l3_a].filter((x): x is number => x !== null);
   const iMean = meanA.length ? meanA.reduce((a, b) => a + b, 0) / meanA.length : null;
   const iMax = maxCurrent(latest);
@@ -162,26 +185,33 @@ export function Overview({
           <B.Icon size={30} style={{ color: B.color }} className="shrink-0 mt-0.5" aria-hidden />
           <div className="min-w-0 flex-1">
             <div className="text-[20px] font-semibold tracking-tight" style={{ color: B.ink }}>
-              {stale ? `Last values ${ago(now - (state?.device?.lastSeen ?? latest.ts))} — not current` : B.title}
+              {bench ? B.title : stale ? `Last values ${ago(now - (state?.device?.lastSeen ?? latest.ts))} — not current` : B.title}
             </div>
             <p className="text-[13px] text-[var(--text)] mt-0.5">
               {motor?.name ?? 'Motor'}
               {motor?.location ? ` · ${motor.location}` : ''}
-              {st.reasons.length > 0 && !stale ? ` · ${st.reasons.join(', ')}` : ''}
+              {bench
+                ? ` · bench device ${latest.device_id}${stale ? ` · last row ${ago(now - (state?.device?.lastSeen ?? latest.ts))}, not current` : ''}`
+                : st.reasons.length > 0 && !stale
+                  ? ` · ${st.reasons.join(', ')}`
+                  : ''}
             </p>
-            {!stale && <p className="text-[12.5px] text-[var(--text-2)] mt-1">{B.action}</p>}
+            {(bench || !stale) && <p className="text-[12.5px] text-[var(--text-2)] mt-1">{B.action}</p>}
           </div>
-          <div className="text-right text-[12px] text-[var(--text-2)] num">
+          <div className="basis-full sm:basis-auto sm:text-right text-[12px] text-[var(--text-2)] num">
             Updated {clockTime(latest.ts)}
             <br />
-            {latest.model === 'demo' ? 'Demo data' : latest.model ? `Model ${latest.model}` : ''}
+            {bench ? 'Bench test (IST)' : latest.model === 'demo' ? (sees(user, 'all.demo') ? 'Demo data' : '') : latest.model ? `Model ${latest.model}` : ''}
           </div>
         </div>
       </section>
 
       {/* Health summary */}
       <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Card title="Model output" info={INFO.cls}>
+        {sees(user, 'ov.model') && <Card title="Model output" info={INFO.cls}>
+          {bench ? (
+            <p className="text-[13px] text-[var(--text-2)]">Not used in bench testing. No model runs and no motor fault is classified.</p>
+          ) : (
           <div className={stale ? 'opacity-60' : ''}>
             <div className="text-[24px] font-semibold tracking-tight text-[var(--text)] leading-tight">
               {latest.cls ?? <span className="text-[var(--muted)]">No output</span>}
@@ -193,11 +223,15 @@ export function Overview({
                 </span>
               )}
             </div>
-            {latest.model === 'rules' && <p className="mt-2 text-[12px] text-[var(--muted)]">Rule-based fallback — trained model not loaded yet.</p>}
+            {latest.model === 'rules' && <p className="help mt-2 text-[12px] text-[var(--muted)]">Rule-based fallback — trained model not loaded yet.</p>}
           </div>
-        </Card>
+          )}
+        </Card>}
 
-        <Card title="Baseline deviation" info={INFO.z_max}>
+        {sees(user, 'ov.baseline') && <Card title="Baseline deviation" info={INFO.z_max}>
+          {bench ? (
+            <p className="text-[13px] text-[var(--text-2)]">Not used in bench testing. A healthy baseline is only learned on the real motor.</p>
+          ) : (
           <div className={stale ? 'opacity-60' : ''}>
             <div className="flex items-baseline gap-2">
               <span className="text-[24px] font-semibold tracking-tight num text-[var(--text)]">{latest.z_max !== null ? fmt(latest.z_max, 1) : '—'}</span>
@@ -207,9 +241,10 @@ export function Overview({
               <SeverityBadge severity={sev} size="md" />
             </div>
           </div>
-        </Card>
+          )}
+        </Card>}
 
-        <Card title="Operating point">
+        {sees(user, 'ov.operating') && <Card title="Operating point">
           <dl className={`grid grid-cols-3 gap-3 ${stale ? 'opacity-60' : ''}`}>
             <div>
               <dt className="eyebrow flex items-center gap-1">
@@ -229,16 +264,25 @@ export function Overview({
               <dt className="eyebrow flex items-center gap-1">
                 Current <InfoButton content={INFO.current} />
               </dt>
-              <dd className="text-[18px] font-semibold num">{fmt(iMean, 2)}</dd>
-              <dd className="text-[11.5px] text-[var(--muted)]">
-                A mean{imb !== null ? ` · ${fmt(imb, 1)}% imb.` : ''}
-                {ratedA && iMax !== null ? ` · ${Math.round((iMax / ratedA) * 100)}% of rated` : ''}
-              </dd>
+              {bench ? (
+                <>
+                  <dd className="text-[14px] font-semibold text-[var(--muted)] pt-1">Disabled</dd>
+                  <dd className="text-[11.5px] text-[var(--muted)]">bench test</dd>
+                </>
+              ) : (
+                <>
+                  <dd className="text-[18px] font-semibold num">{fmt(iMean, 2)}</dd>
+                  <dd className="text-[11.5px] text-[var(--muted)]">
+                    A mean{imb !== null ? ` · ${fmt(imb, 1)}% imb.` : ''}
+                    {ratedA && iMax !== null ? ` · ${Math.round((iMax / ratedA) * 100)}% of rated` : ''}
+                  </dd>
+                </>
+              )}
             </div>
           </dl>
-        </Card>
+        </Card>}
 
-        <Card
+        {sees(user, 'ov.maint') && <Card
           title="Maintenance"
           info={INFO.maintenance}
           actions={
@@ -269,11 +313,41 @@ export function Overview({
           ) : (
             <p className="text-[13px] text-[var(--text-2)]">No maintenance recorded for this motor yet.</p>
           )}
-        </Card>
+        </Card>}
       </section>
 
+      {bench && (
+        <Card title="Bench readings" info={INFO.bench}>
+          <div className={`grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3 ${stale ? 'opacity-60' : ''}`}>
+            {BENCH_VALUES.map(([k, label, unit, dp]) => (
+              <div key={k} className="min-w-0">
+                <div className="eyebrow">{label}</div>
+                <div className="text-[18px] font-semibold num">
+                  {fmt(ex[k], dp)} <span className="text-[12px] font-normal text-[var(--muted)]">{ex[k] !== undefined ? unit : ''}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2 text-[12px]">
+            {['adxl', 'mlx', 'hall', 'rtc', 'uart'].map((k) => {
+              const v = latest.sensors?.[k] ?? 'n/a';
+              const good = v === 'ok';
+              return (
+                <span
+                  key={k}
+                  className="px-2 py-0.5 rounded-full border"
+                  style={{ borderColor: good ? 'var(--good)' : 'var(--warn)', color: good ? '#08700a' : 'var(--warn-ink)' }}
+                >
+                  {k.toUpperCase()} · {v === 'n/a' ? 'N/A' : v}
+                </span>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+
       {/* Six parameters (+ any custom ones) */}
-      <section aria-label="Health parameters" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      {sees(user, 'ov.tiles') && <section aria-label="Health parameters" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {[...features, ...customs].map((p) => {
           const v = p.get(latest);
           const s = p.feature ? featureSeverity(latest, p.key) : null;
@@ -285,15 +359,16 @@ export function Overview({
                   {p.name} <InfoButton content={p.info} />
                 </h3>
                 <span className="flex gap-1">
-                  {ls && ls !== 'normal' && <SeverityBadge severity={ls} />}
-                  {s && <SeverityBadge severity={s} />}
-                  {!s && !ls && <span className="text-[11.5px] text-[var(--muted)]">Custom</span>}
+                  {!bench && ls && ls !== 'normal' && <SeverityBadge severity={ls} />}
+                  {!bench && s && <SeverityBadge severity={s} />}
+                  {bench && <span className="text-[11.5px] text-[var(--muted)]">Bench</span>}
+                  {!bench && !s && !ls && <span className="text-[11.5px] text-[var(--muted)]">Custom</span>}
                 </span>
               </div>
               <div className={`flex items-baseline gap-1.5 ${stale ? 'opacity-60' : ''}`}>
                 <span className="text-[24px] font-semibold tracking-tight num">{fmt(v, p.decimals)}</span>
                 <span className="text-[12.5px] text-[var(--muted)]">{p.unit !== '—' ? p.unit : ''}</span>
-                {(latest.z as any)?.[p.key] !== undefined && (
+                {sees(user, 'ov.z') && (latest.z as any)?.[p.key] !== undefined && (
                   <span className="ml-auto text-[12px] text-[var(--muted)] num">z {fmt((latest.z as any)[p.key], 1)}</span>
                 )}
               </div>
@@ -318,10 +393,10 @@ export function Overview({
             </article>
           );
         })}
-      </section>
+      </section>}
 
       {/* Recent alerts */}
-      <Card
+      {sees(user, 'ov.alerts') && <Card
         title="Recent alerts"
         bodyClass="p-0"
         actions={
@@ -341,7 +416,7 @@ export function Overview({
             <EmptyNote title="No alerts">Alerts appear here when the model output, baseline deviation or device status changes.</EmptyNote>
           </div>
         )}
-      </Card>
+      </Card>}
     </div>
   );
 }

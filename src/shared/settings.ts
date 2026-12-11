@@ -3,7 +3,7 @@
  * Stored by the server in DATA_DIR/settings.json. Shared types for server and dashboard.
  */
 import { MOTOR } from './contract';
-import { DEFAULT_MATRIX, PermissionMatrix } from './rbac';
+import { DEFAULT_HIDDEN, DEFAULT_MATRIX, HiddenMatrix, PermissionMatrix } from './rbac';
 
 // ---------------------------------------------------------------------------
 // Motor profiles — the admin can add a new motor and switch the active one
@@ -144,7 +144,7 @@ export interface MaintenanceRecord {
 // ---------------------------------------------------------------------------
 export interface Settings {
   version: number; // increases on every save; the dashboard reloads when it changes
-  site: { plantName: string; station: string };
+  site: { plantName: string; station: string; contactEmail: string };
   motors: MotorProfile[];
   activeMotorId: string;
   params: Record<MetricKey, ParamSetting>;
@@ -157,6 +157,8 @@ export interface Settings {
   sessionHours: number;
   showAccountsOnLogin: boolean;
   matrix: PermissionMatrix;
+  /** Sections each role does NOT see (Administration → Permissions). */
+  hidden: HiddenMatrix;
   deviceInfo: DeviceInfoSettings;
   model: ModelInfo;
 }
@@ -210,7 +212,7 @@ export const DEFAULT_MODEL: ModelInfo = {
 export function defaultSettings(): Settings {
   return {
     version: 1,
-    site: { plantName: 'Navrachana University · EEE lab', station: 'Motor Test Bench 01' },
+    site: { plantName: 'Navrachana University · EEE lab', station: 'Motor Test Bench 01', contactEmail: 'manavsinhbhatti@gmail.com' },
     motors: [{ ...DEFAULT_MOTOR }],
     activeMotorId: DEFAULT_MOTOR.id,
     params: JSON.parse(JSON.stringify(DEFAULT_PARAMS)),
@@ -223,6 +225,7 @@ export function defaultSettings(): Settings {
     sessionHours: 24,
     showAccountsOnLogin: true,
     matrix: JSON.parse(JSON.stringify(DEFAULT_MATRIX)),
+    hidden: JSON.parse(JSON.stringify(DEFAULT_HIDDEN)),
     deviceInfo: JSON.parse(JSON.stringify(DEFAULT_DEVICE_INFO)),
     model: { ...DEFAULT_MODEL },
   };

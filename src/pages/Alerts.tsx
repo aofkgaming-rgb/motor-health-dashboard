@@ -4,7 +4,7 @@ import type { Alert, AuthUser, ServerState } from '../types';
 import { Card, EmptyNote } from '../components/ui';
 import { dateTime } from '../lib/format';
 import { api } from '../lib/useLive';
-import { can } from '../lib/access';
+import { can, sees } from '../lib/access';
 
 const SEV_STYLE = {
   critical: { Icon: AlertOctagon, color: 'var(--crit)', label: 'Critical' },
@@ -145,14 +145,14 @@ export function Alerts({ alerts, state, user, token }: { alerts: Alert[]; state:
           <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} />
           Only not acknowledged
         </label>
-        <div className="seg ml-auto" role="group" aria-label="Data source">
+        {sees(user, 'all.demo') && <div className="seg ml-auto" role="group" aria-label="Data source">
           <button type="button" aria-pressed={src === 'active'} onClick={() => setSrc('active')}>
             Current source
           </button>
           <button type="button" aria-pressed={src === 'all'} onClick={() => setSrc('all')}>
             Include demo
           </button>
-        </div>
+        </div>}
       </div>
 
       <Card title={`${list.length} alert${list.length === 1 ? '' : 's'}`} bodyClass="p-0">
@@ -171,7 +171,7 @@ export function Alerts({ alerts, state, user, token }: { alerts: Alert[]; state:
           </div>
         )}
       </Card>
-      {!canAck && <p className="text-[12px] text-[var(--muted)]">Your role cannot acknowledge alerts.</p>}
+      {!canAck && <p className="help text-[12px] text-[var(--muted)]">Your role cannot acknowledge alerts.</p>}
     </div>
   );
 }

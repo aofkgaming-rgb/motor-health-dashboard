@@ -20,8 +20,8 @@ const mb = (b: number) => `${(b / 1048576).toFixed(1)} MB`;
 export function AdminSystem({ token }: { token: string; user: AuthUser }) {
   const { settings: s, msg, setMsg, busy, save } = useAdminSettings(token);
   const [sys, setSys] = useState<any>(null);
-  const [storage, setStorage] = useState<{ totalBytes: number; device: Stats; demo: Stats; renderFree: boolean; dataDir: string } | null>(null);
-  const [confirm, setConfirm] = useState<null | 'device' | 'demo' | 'backfill' | 'restore'>(null);
+  const [storage, setStorage] = useState<{ totalBytes: number; device: Stats; bench?: Stats; demo: Stats; renderFree: boolean; dataDir: string } | null>(null);
+  const [confirm, setConfirm] = useState<null | 'device' | 'bench' | 'demo' | 'backfill' | 'restore'>(null);
   const [work, setWork] = useState(false);
   const [restoreFile, setRestoreFile] = useState<any>(null);
   const [days, setDays] = useState(30);
@@ -35,6 +35,7 @@ export function AdminSystem({ token }: { token: string; user: AuthUser }) {
       setSys({
         plantName: s.site.plantName,
         station: s.site.station,
+        contactEmail: s.site.contactEmail ?? '',
         retentionDays: s.retentionDays,
         tzOffsetMin: s.tzOffsetMin,
         sessionHours: s.sessionHours,
@@ -79,6 +80,7 @@ export function AdminSystem({ token }: { token: string; user: AuthUser }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <Field label="Plant / organisation" value={sys.plantName} onChange={(v) => setSys({ ...sys, plantName: v })} />
           <Field label="Station name" value={sys.station} onChange={(v) => setSys({ ...sys, station: v })} hint="Shown in the sidebar" />
+          <Field label="Admin contact e-mail" value={sys.contactEmail} onChange={(v) => setSys({ ...sys, contactEmail: v })} hint="Shown to everyone who needs the admin" />
           <Field label="Keep data for (days)" type="number" value={sys.retentionDays} onChange={(v) => setSys({ ...sys, retentionDays: v })} hint="1–120; older data is deleted" />
           <Field label="Time zone offset (minutes)" type="number" value={sys.tzOffsetMin} onChange={(v) => setSys({ ...sys, tzOffsetMin: v })} hint="India = 330. Used to cut data into days" />
           <Field label="Stay signed in for (hours)" type="number" value={sys.sessionHours} onChange={(v) => setSys({ ...sys, sessionHours: v })} />
@@ -98,7 +100,7 @@ export function AdminSystem({ token }: { token: string; user: AuthUser }) {
               'PUT',
               '/api/admin/system',
               {
-                site: { plantName: sys.plantName, station: sys.station },
+                site: { plantName: sys.plantName, station: sys.station, contactEmail: sys.contactEmail },
                 retentionDays: toNum(sys.retentionDays),
                 tzOffsetMin: toNum(sys.tzOffsetMin),
                 sessionHours: toNum(sys.sessionHours),
@@ -121,6 +123,7 @@ export function AdminSystem({ token }: { token: string; user: AuthUser }) {
               <KeyValue
                 rows={[
                   ['Device data', storage.device.days ? `${storage.device.days} days (${storage.device.firstDay} → ${storage.device.lastDay}) · ${mb(storage.device.diskBytes)}` : 'None'],
+                  ['Bench-test data', storage.bench?.days ? `${storage.bench.days} days (${storage.bench.firstDay} → ${storage.bench.lastDay}) · ${mb(storage.bench.diskBytes)}` : 'None'],
                   ['Demo data', storage.demo.days ? `${storage.demo.days} days (${storage.demo.firstDay} → ${storage.demo.lastDay}) · ${mb(storage.demo.diskBytes)}` : 'None'],
                   ['Total on server disk', mb(storage.totalBytes)],
                 ]}
@@ -244,7 +247,7 @@ export function AdminSystem({ token }: { token: string; user: AuthUser }) {
 
       <Card title="Clear server history">
         <p className="text-[13px] text-[var(--text-2)]">Removes stored rows from the server, for example before a fresh test run. Export first if you need them. The SD card is not affected.</p>
-        {confirm === 'device' || confirm === 'demo' ? (
+        {confirm === 'device' || confirm === 'bench' || confirm === 'demo' ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="text-[12.5px]">
               Delete all <strong>{confirm}</strong> history on the server? This cannot be undone.
@@ -265,6 +268,9 @@ export function AdminSystem({ token }: { token: string; user: AuthUser }) {
           <div className="mt-3 flex gap-2">
             <button type="button" className="btn btn-danger" onClick={() => setConfirm('device')}>
               Clear device history…
+            </button>
+            <button type="button" className="btn" onClick={() => setConfirm('bench')}>
+              Clear bench history…
             </button>
             <button type="button" className="btn" onClick={() => setConfirm('demo')}>
               Clear demo history…

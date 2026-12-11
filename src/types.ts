@@ -20,12 +20,14 @@ export interface DeviceInfo {
   rowsAccepted: number;
   rowsDuplicate: number;
   rowsRejected: number;
+  mode?: 'device' | 'bench';
 }
 
 export interface ServerState {
   serverTime: number;
   schema: number;
   activeSource: Source;
+  benchMode?: boolean;
   demo: { running: boolean; scenario: Scenario };
   deviceStatus: DeviceStatus;
   device: DeviceInfo | null;
@@ -62,6 +64,10 @@ export interface AuthUser {
   initials: string;
   loginTime: number;
   permissions: Permission[];
+  /** Sections the admin has hidden for this role. */
+  hidden: string[];
+  /** Where to reach the admin. */
+  contactEmail: string;
 }
 
 /** Settings visible to every signed-in user (the permission matrix is admin-only). */

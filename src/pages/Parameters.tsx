@@ -8,7 +8,7 @@ import { RANGES, RangeKey, resolutionText, useSeries } from '../lib/useHistory';
 import { allViews, limitLines, ParamView, useMaintenanceMarkers } from '../lib/params';
 import { limitSeverity } from '../shared/settings';
 import { featureSeverity, isStale } from './Overview';
-import { can } from '../lib/access';
+import { can, sees } from '../lib/access';
 
 const PARAM_RANGES: RangeKey[] = ['15m', '24h', '7d', '30d'];
 
@@ -152,7 +152,7 @@ export function Parameters({
               <span className="text-[13px] text-[var(--muted)]">{p.unit !== '—' ? p.unit : ''}</span>
             </div>
             {p.feature && <SeverityBadge severity={featureSeverity(latest, p.key)} size="md" />}
-            {(latest?.z as any)?.[p.key] !== undefined && (
+            {sees(user, 'par.z') && (latest?.z as any)?.[p.key] !== undefined && (
               <span className="text-[13px] text-[var(--text-2)] num">z = {fmt((latest!.z as any)[p.key], 2)}</span>
             )}
             <span className="text-[12px] text-[var(--muted)] ml-auto">
@@ -160,6 +160,7 @@ export function Parameters({
             </span>
           </div>
           {range !== '15m' && series.error && <p className="text-[12.5px] text-[#a82626] mb-2">{series.error}</p>}
+          {sees(user, 'par.trend') && <>
           <TrendChart
             height={240}
             unit={p.unit !== '—' ? p.unit : ''}
@@ -170,14 +171,15 @@ export function Parameters({
             ariaLabel={`${p.name} trend over ${r.label}`}
             series={[{ key: p.key, label: p.name, color: 'var(--series-1)', points: data.map((row) => [row.ts, p.get(row)]) }]}
           />
-          <p className="text-[12px] text-[var(--muted)] mt-2">
+          <p className="help text-[12px] text-[var(--muted)] mt-2">
             {limitLines(p.limits).length ? 'Dashed lines: limits set by the admin. ' : ''}
             {markersInView.length ? 'Green dashed lines: maintenance dates. ' : ''}
             {r.long ? 'Long ranges are averaged per bucket so they stay readable; exports keep the measured rows.' : ''}
           </p>
+          </>}
         </Card>
 
-        {r.long && (
+        {r.long && sees(user, 'par.days') && (
           <Card title={`Day by day — last ${r.label}`}>
             {daily.length ? (
               <div className="overflow-x-auto">
@@ -221,7 +223,7 @@ export function Parameters({
                       })}
                   </tbody>
                 </table>
-                <p className="text-[12px] text-[var(--muted)] mt-2">
+                <p className="help text-[12px] text-[var(--muted)] mt-2">
                   From the averaged chart points ({resolutionText(series.tier, series.bucketMs)}), so a very short spike may not show as the highest
                   value. The vertical tick is the daily mean.
                 </p>
@@ -232,7 +234,7 @@ export function Parameters({
           </Card>
         )}
 
-        {p.feature && (
+        {p.feature && sees(user, 'par.z') && (
           <Card title="Deviation from healthy baseline (z-score)">
             {hasZ ? (
               <>
@@ -256,7 +258,7 @@ export function Parameters({
                     },
                   ]}
                 />
-                <p className="text-[12px] text-[var(--muted)] mt-2">
+                <p className="help text-[12px] text-[var(--muted)] mt-2">
                   |z| against this motor’s own healthy statistics. Dashed lines are the project thresholds{r.long ? '; long ranges show the largest |z| in each bucket' : ''}.
                 </p>
               </>
@@ -268,9 +270,11 @@ export function Parameters({
           </Card>
         )}
 
-        <Card title={`About: ${p.name}`}>
-          <InfoBlock content={p.info} />
-        </Card>
+        {sees(user, 'par.about') && (
+          <Card title={`About: ${p.name}`}>
+            <InfoBlock content={p.info} />
+          </Card>
+        )}
       </div>
     </div>
   );

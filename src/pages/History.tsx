@@ -10,12 +10,12 @@ import { dateTime, fmt } from '../lib/format';
 import { RANGES, RangeKey, resolutionText, useSeries } from '../lib/useHistory';
 import { allViews, limitLines, useMaintenanceMarkers } from '../lib/params';
 import { api, download } from '../lib/useLive';
-import { can } from '../lib/access';
+import { can, sees } from '../lib/access';
 
 const COLUMN_DOCS: Record<(typeof CSV_COLUMNS)[number], [string, string]> = {
   timestamp_utc: ['ISO 8601, UTC', 'Device clock (DS3231 / NTP); server time if the device time was invalid'],
   device_id: ['text', 'Board B identity'],
-  source: ['device | demo', 'Whether the row was measured or simulated'],
+  source: ['device | bench | demo', 'Measured on the motor, measured on the bench (no motor), or simulated'],
   seq: ['integer', 'Board B row counter, used to drop duplicates'],
   rpm: ['rpm', 'Hall sensor, 60 / mean revolution period'],
   jitter_pct: ['%', 'σ/mean of revolution period over 50 revolutions'],
@@ -48,6 +48,12 @@ function niceDay(d: string) {
 }
 
 /** One-day export and date-range ("selective") export. */
+/** Column notes without any mention of demo data, for roles that do not see it. */
+const NO_DEMO_DOCS: Partial<Record<string, string>> = {
+  source: 'Measured on the motor, or measured on the bench (no motor)',
+  model: 'Model id; "rules" = fallback',
+};
+
 function ExportPanel({ token, src, config }: { token: string; src: Source; config: PublicConfig | null }) {
   const tz = config?.tzOffsetMin ?? 330;
   const today = dayKey(Date.now(), tz);
@@ -274,9 +280,14 @@ export function History({
           <button type="button" aria-pressed={src === 'device'} onClick={() => setSource('device')}>
             Device data
           </button>
-          <button type="button" aria-pressed={src === 'demo'} onClick={() => setSource('demo')}>
-            Demo data
+          <button type="button" aria-pressed={src === 'bench'} onClick={() => setSource('bench')}>
+            Bench data
           </button>
+          {sees(user, 'all.demo') && (
+            <button type="button" aria-pressed={src === 'demo'} onClick={() => setSource('demo')}>
+              Demo data
+            </button>
+          )}
         </div>
         <span className="text-[12.5px] text-[var(--text-2)] num">
           {series.loading && !inRange.length ? 'Loading…' : `${inRange.length} points`} · {resolutionText(series.tier, series.bucketMs)}
@@ -285,17 +296,25 @@ export function History({
       </div>
       {series.error && <p className="text-[12.5px] text-[#a82626]">{series.error}</p>}
       {src === 'demo' && <p className="text-[12.5px] text-[var(--text-2)]">Demo rows are simulated. Exported files are named “DEMO-DATA”.</p>}
+      {src === 'bench' && (
+        <p className="text-[12.5px] text-[var(--warn-ink)]">
+          Bench-test rows: real sensor readings with no motor connected. Stored apart from motor records; exported files are named “BENCH-…” and include the bench columns.
+        </p>
+      )}
 
       {!series.loading && !inRange.length ? (
         <Card title="No data in this range">
-          <EmptyNote title={`No ${src === 'demo' ? 'demo' : 'device'} rows in the last ${range.label}`}>
+          <EmptyNote title={`No ${src} rows in the last ${range.label}`}>
             {src === 'device'
               ? 'The device has not sent data in this period, or the server history was reset. Long-term history is on the SD card in Board B; the admin can import it.'
-              : 'Start the demo from the Device page, or ask the admin to generate demo history (System & data).'}
+              : src === 'bench'
+                ? 'No bench-test rows yet. Flash ESP32_B_Dashboard_Test on Board B, set its Wi-Fi, URL and device key, and check that ESP32-A is sending.'
+                : 'Start the demo from the Device page, or ask the admin to generate demo history (System & data).'}
           </EmptyNote>
         </Card>
       ) : (
         <>
+          {sees(user, 'hi.charts') && <>
           <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {views.map((p) => (
               <Card key={p.key} title={`${p.name}${p.unit !== '—' ? ` (${p.unit})` : ''}`} info={p.info}>
@@ -314,8 +333,12 @@ export function History({
           </section>
 
           <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <Card title="Phase currents (A)" info={INFO.current} actions={<Legend series={currentSeries} />}>
-              <TrendChart height={150} unit="A" decimals={2} showDate={showDate} markers={markers} ariaLabel="Phase currents" series={currentSeries} />
+            <Card title="Phase currents (A)" info={INFO.current} actions={src !== 'bench' && <Legend series={currentSeries} />}>
+              {src === 'bench' ? (
+                <p className="text-[13px] text-[var(--text-2)] py-6">Current measurement is disabled during bench testing (no CT sensors connected).</p>
+              ) : (
+                <TrendChart height={150} unit="A" decimals={2} showDate={showDate} markers={markers} ariaLabel="Phase currents" series={currentSeries} />
+              )}
             </Card>
             <Card title={`${tempV.name} (°C)`} info={tempV.info}>
               <TrendChart
@@ -342,8 +365,9 @@ export function History({
               />
             </Card>
           </section>
+          </>}
 
-          <Card title={range.long || series.bucketMs ? 'Latest points (averaged)' : 'Latest rows'} bodyClass="p-0 overflow-x-auto">
+          {sees(user, 'hi.table') && <Card title={range.long || series.bucketMs ? 'Latest points (averaged)' : 'Latest rows'} bodyClass="p-0 overflow-x-auto">
             <table className="table num">
               <thead>
                 <tr>
@@ -385,7 +409,7 @@ export function History({
                   ))}
               </tbody>
             </table>
-          </Card>
+          </Card>}
         </>
       )}
 
@@ -397,7 +421,7 @@ export function History({
         </Card>
       )}
 
-      <Card title={`CSV columns (schema v${SCHEMA_VERSION})`} bodyClass="p-0 overflow-x-auto">
+      {sees(user, 'hi.columns') && <Card title={`CSV columns (schema v${SCHEMA_VERSION})`} bodyClass="p-0 overflow-x-auto">
         <table className="table">
           <thead>
             <tr>
@@ -410,8 +434,8 @@ export function History({
             {CSV_COLUMNS.map((c) => (
               <tr key={c}>
                 <td className="font-mono text-[12px]">{c}</td>
-                <td className="whitespace-nowrap">{COLUMN_DOCS[c][0]}</td>
-                <td className="text-[var(--text-2)]">{COLUMN_DOCS[c][1]}</td>
+                <td className="whitespace-nowrap">{c === 'source' && !sees(user, 'all.demo') ? 'device | bench' : COLUMN_DOCS[c][0]}</td>
+                <td className="text-[var(--text-2)]">{sees(user, 'all.demo') ? COLUMN_DOCS[c][1] : (NO_DEMO_DOCS[c] ?? COLUMN_DOCS[c][1])}</td>
               </tr>
             ))}
             {(config?.customParams ?? []).map((c) => (
@@ -423,11 +447,11 @@ export function History({
             ))}
           </tbody>
         </table>
-        <p className="px-4 py-3 text-[12px] text-[var(--muted)] border-t border-[var(--border)]">
+        <p className="help px-4 py-3 text-[12px] text-[var(--muted)] border-t border-[var(--border)]">
           Missing values are left empty, never written as 0. Decimal point is “.”, separator is “,”. Excel files add a local-time column
           and an “About” sheet. The first 21 columns are the SD-card log on Board B, so files from both open the same way.
         </p>
-      </Card>
+      </Card>}
     </div>
   );
 }

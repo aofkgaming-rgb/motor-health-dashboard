@@ -5,7 +5,7 @@ import { dayKey, MAINTENANCE_TYPES, MaintenanceRecord } from '../shared/settings
 import { INFO } from '../content/info';
 import { Card, EmptyNote, KeyValue } from '../components/ui';
 import { api } from '../lib/useLive';
-import { can } from '../lib/access';
+import { can, sees } from '../lib/access';
 import { dateTime } from '../lib/format';
 
 interface Summary {
@@ -177,7 +177,7 @@ export function Maintenance({ token, user, config, tick }: { token: string; user
         </p>
       )}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card title="Last maintenance" info={INFO.maintenance}>
+        {sees(user, 'mt.last') && <Card title="Last maintenance" info={INFO.maintenance}>
           {summary?.last ? (
             <KeyValue
               rows={[
@@ -190,8 +190,8 @@ export function Maintenance({ token, user, config, tick }: { token: string; user
           ) : (
             <p className="text-[13px] text-[var(--text-2)]">No record for the active motor yet.</p>
           )}
-        </Card>
-        <Card title="Next due">
+        </Card>}
+        {sees(user, 'mt.next') && <Card title="Next due">
           {summary?.nextDue ? (
             <div>
               <div className={`text-[22px] font-semibold ${summary.overdue ? 'text-[#a82626]' : ''}`}>{niceDate(summary.nextDue)}</div>
@@ -204,19 +204,19 @@ export function Maintenance({ token, user, config, tick }: { token: string; user
           ) : (
             <p className="text-[13px] text-[var(--text-2)]">No next-due date set. Add one when you record maintenance.</p>
           )}
-        </Card>
-        <Card title="Motor">
+        </Card>}
+        {sees(user, 'mt.motor') && <Card title="Motor">
           <p className="text-[13px] font-medium">{config?.activeMotor.name ?? '—'}</p>
           <p className="text-[12.5px] text-[var(--text-2)]">
             {config?.activeMotor.id} · {config?.activeMotor.location || 'location not set'}
           </p>
-          <p className="text-[12px] text-[var(--muted)] mt-2">
+          <p className="help text-[12px] text-[var(--muted)] mt-2">
             After major work (bearing change, re-alignment) capture a new healthy baseline on Board B so the z-scores compare against the repaired motor.
           </p>
-        </Card>
+        </Card>}
       </section>
 
-      <Card
+      {sees(user, 'mt.records') && <Card
         title={`Maintenance records (${shown.length})`}
         bodyClass="p-0"
         actions={
@@ -307,13 +307,13 @@ export function Maintenance({ token, user, config, tick }: { token: string; user
                   )
                 }
               >
-                Record the date and what was done each time the motor is serviced. The dates appear on the 7-day and 30-day charts.
+                <span className="help">Record the date and what was done each time the motor is serviced. The dates appear on the 7-day and 30-day charts.</span>
               </EmptyNote>
             </div>
           )
         )}
-      </Card>
-      {!canEdit && <p className="text-[12px] text-[var(--muted)]">Your role can view maintenance records. Engineers and the admin can add or edit them.</p>}
+      </Card>}
+      {!canEdit && <p className="help text-[12px] text-[var(--muted)]">Your role can view maintenance records. Engineers and the admin can add or edit them.</p>}
     </div>
   );
 }

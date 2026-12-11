@@ -61,20 +61,32 @@ export function passwordProblem(pw: unknown): string | null {
 }
 
 // ---------------------------------------------------------------------------
-// Users (seeded once with the three project accounts)
+// Users (seeded once with the four role accounts)
 // ---------------------------------------------------------------------------
 const SEED: { id: string; name: string; role: Role; roleTitle: string; initials: string; pw: string }[] = [
-  { id: 'ADMIN-001', name: 'Manav Sinh', role: 'ADMIN', roleTitle: 'Systems Administrator', initials: 'MV', pw: 'admin123' },
-  { id: 'ENG-101', name: 'Jeet', role: 'ENGINEER', roleTitle: 'Lead Reliability Engineer', initials: 'JT', pw: 'password123' },
-  { id: 'OP-202', name: 'Dhruchit', role: 'OPERATOR', roleTitle: 'Plant Condition Operator', initials: 'DH', pw: 'password123' },
+  { id: 'ADMIN-001', name: 'Admin', role: 'ADMIN', roleTitle: 'System Administrator', initials: 'AD', pw: 'admin123' },
+  { id: 'ENG-101', name: 'Engineer', role: 'ENGINEER', roleTitle: 'Reliability Engineer', initials: 'EN', pw: 'password123' },
+  { id: 'OP-202', name: 'Operator', role: 'OPERATOR', roleTitle: 'Plant Operator', initials: 'OP', pw: 'password123' },
+  { id: 'VIEW-301', name: 'Viewer', role: 'VIEWER', roleTitle: 'Guest, read-only', initials: 'VW', pw: 'viewer123' },
 ];
+
 
 export const users = new Map<string, User>();
 
 export function loadUsers() {
   const list = readJson<User[] | null>('users.json', null);
-  if (list && list.length) list.forEach((u) => users.set(u.id, u));
-  else {
+  if (list && list.length) {
+    let changed = false;
+    list.forEach((u) => users.set(u.id, u));
+    // Older data has no guest account: add it once.
+    if (![...users.values()].some((u) => u.role === 'VIEWER')) {
+      const s = SEED.find((x) => x.role === 'VIEWER')!;
+      users.set(s.id, { id: s.id, name: s.name, role: s.role, roleTitle: s.roleTitle, initials: s.initials, enabled: true,
+        pwHash: hashPassword(s.pw), createdAt: Date.now(), lastLoginAt: null, pwChangedAt: null });
+      changed = true;
+    }
+    if (changed) saveUsers();
+  } else {
     const now = Date.now();
     for (const s of SEED) {
       users.set(s.id, {
@@ -203,7 +215,7 @@ export function clearFailures(id: string) {
 // ---------------------------------------------------------------------------
 // Permission middleware
 // ---------------------------------------------------------------------------
-let getMatrix: () => any = () => ({ OPERATOR: [], ENGINEER: [] });
+let getMatrix: () => any = () => ({ VIEWER: [], OPERATOR: [], ENGINEER: [] });
 export function useMatrix(fn: typeof getMatrix) {
   getMatrix = fn;
 }

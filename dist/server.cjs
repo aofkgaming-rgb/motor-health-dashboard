@@ -41,6 +41,7 @@ var FEATURE_KEYS = [
   "jitter_pct",
   "temp_rise_c_min"
 ];
+var BENCH_EXTRA = ["t_amb_c", "t_diff_c", "fs_hz", "ax_g", "ay_g", "az_g", "pulses", "a_seq"];
 var LIMITS = {
   rpm: [0, 1e4],
   jitter_pct: [0, 100],
@@ -279,7 +280,7 @@ var MOTOR = {
   voltage: "415 V, 3-phase, 50 Hz",
   connection: "Delta (as wired on the bench; nameplate shows star)",
   ratedCurrent: "2.0 A (line)",
-  ratedRpm: 1400,
+  ratedRpm: 1500,
   poles: 4,
   frame: "80",
   insulation: "Class B"
@@ -289,18 +290,19 @@ var ACQUISITION = {
   sampleRateHz: 3200,
   featureWindowS: 1,
   jitterWindowRevs: 50,
-  shaftHz: 1400 / 60,
-  // 23.3 Hz
-  revPeriodMs: 6e4 / 1400,
-  // 42.9 ms
+  shaftHz: 1500 / 60,
+  // 25 Hz
+  revPeriodMs: 6e4 / 1500,
+  // 40 ms
   kurtosisConvention: "Pearson (Gaussian = 3.0, not excess)",
   vibrationUnit: "g (acceleration)",
   inferenceLocation: "On-device: ESP32 Board B (Random Forest, exported to C++)"
 };
 
 // src/shared/rbac.ts
-var ROLES = ["OPERATOR", "ENGINEER", "ADMIN"];
+var ROLES = ["VIEWER", "OPERATOR", "ENGINEER", "ADMIN"];
 var ROLE_LABEL = {
+  VIEWER: "Viewer",
   OPERATOR: "Operator",
   ENGINEER: "Engineer",
   ADMIN: "Admin"
@@ -320,6 +322,8 @@ var PERMISSIONS = [
 ];
 var ALL_PERMISSIONS = PERMISSIONS.map((p) => p.key);
 var DEFAULT_MATRIX = {
+  // Guest access: can look at every page, cannot change or export anything.
+  VIEWER: ["page.parameters", "page.ai", "page.history", "page.device", "page.maintenance", "history.long"],
   OPERATOR: ["page.parameters", "page.maintenance", "alerts.ack"],
   ENGINEER: [
     "page.parameters",
@@ -337,6 +341,53 @@ var DEFAULT_MATRIX = {
 function permissionsFor(role, matrix) {
   if (role === "ADMIN") return [...ALL_PERMISSIONS];
   return (matrix[role] || []).filter((p) => ALL_PERMISSIONS.includes(p));
+}
+var EDITABLE_ROLES = ["VIEWER", "OPERATOR", "ENGINEER"];
+var SECTIONS = [
+  { key: "all.demo", page: "Everywhere", label: "Demo data", help: "Off: this role never gets demo data or any demo label, only real measurements" },
+  { key: "all.help", page: "Everywhere", label: "\u24D8 explanations and help notes", help: "The \u24D8 buttons and the small grey notes" },
+  { key: "ov.model", page: "Overview", label: "Model output" },
+  { key: "ov.baseline", page: "Overview", label: "Baseline deviation" },
+  { key: "ov.operating", page: "Overview", label: "Operating point (speed, temperature, current)" },
+  { key: "ov.maint", page: "Overview", label: "Maintenance card" },
+  { key: "ov.tiles", page: "Overview", label: "Parameter tiles" },
+  { key: "ov.z", page: "Overview", label: "z value on each parameter tile" },
+  { key: "ov.alerts", page: "Overview", label: "Recent alerts" },
+  { key: "par.trend", page: "Parameters", label: "Trend chart" },
+  { key: "par.days", page: "Parameters", label: "Day by day" },
+  { key: "par.z", page: "Parameters", label: "Deviation from healthy baseline (z-score)" },
+  { key: "par.about", page: "Parameters", label: "About (what the parameter means)" },
+  { key: "ai.latest", page: "Edge AI", label: "Latest prediction" },
+  { key: "ai.status", page: "Edge AI", label: "Model status" },
+  { key: "ai.inputs", page: "Edge AI", label: "Model inputs in the latest row" },
+  { key: "ai.share", page: "Edge AI", label: "Class share" },
+  { key: "ai.changes", page: "Edge AI", label: "Prediction changes" },
+  { key: "ai.how", page: "Edge AI", label: "How the health decision is made" },
+  { key: "mt.last", page: "Maintenance", label: "Last maintenance" },
+  { key: "mt.next", page: "Maintenance", label: "Next due" },
+  { key: "mt.motor", page: "Maintenance", label: "Motor" },
+  { key: "mt.records", page: "Maintenance", label: "Maintenance records" },
+  { key: "hi.charts", page: "History", label: "Trend charts" },
+  { key: "hi.table", page: "History", label: "Latest rows table" },
+  { key: "hi.columns", page: "History", label: "CSV columns" },
+  { key: "dev.status", page: "Device", label: "Device" },
+  { key: "dev.sensors", page: "Device", label: "Sensors (as reported by the device)" },
+  { key: "dev.ingestion", page: "Device", label: "Server ingestion" },
+  { key: "dev.motor", page: "Device", label: "Motor" },
+  { key: "dev.acq", page: "Device", label: "Acquisition" },
+  { key: "dev.wiring", page: "Device", label: "Wiring" },
+  { key: "dev.packet", page: "Device", label: "Packet format sent by Board B" },
+  { key: "dev.serverdata", page: "Device", label: "Server data" }
+];
+var SECTION_KEYS = SECTIONS.map((s) => s.key);
+var DEFAULT_HIDDEN = {
+  VIEWER: ["all.demo", "all.help", "par.z", "par.about", "dev.sensors", "dev.ingestion", "dev.acq", "dev.wiring", "dev.packet", "dev.serverdata"],
+  OPERATOR: ["all.demo"],
+  ENGINEER: ["all.demo"]
+};
+function hiddenFor(role, hidden) {
+  if (role === "ADMIN" || !hidden) return [];
+  return (hidden[role] || []).filter((k) => SECTION_KEYS.includes(k));
 }
 
 // src/shared/settings.ts
@@ -408,7 +459,7 @@ var DEFAULT_MODEL = {
 function defaultSettings() {
   return {
     version: 1,
-    site: { plantName: "Navrachana University \xB7 EEE lab", station: "Motor Test Bench 01" },
+    site: { plantName: "Navrachana University \xB7 EEE lab", station: "Motor Test Bench 01", contactEmail: "manavsinhbhatti@gmail.com" },
     motors: [{ ...DEFAULT_MOTOR }],
     activeMotorId: DEFAULT_MOTOR.id,
     params: JSON.parse(JSON.stringify(DEFAULT_PARAMS)),
@@ -421,6 +472,7 @@ function defaultSettings() {
     sessionHours: 24,
     showAccountsOnLogin: true,
     matrix: JSON.parse(JSON.stringify(DEFAULT_MATRIX)),
+    hidden: JSON.parse(JSON.stringify(DEFAULT_HIDDEN)),
     deviceInfo: JSON.parse(JSON.stringify(DEFAULT_DEVICE_INFO)),
     model: { ...DEFAULT_MODEL }
   };
@@ -871,15 +923,35 @@ function passwordProblem(pw) {
   return null;
 }
 var SEED = [
-  { id: "ADMIN-001", name: "Manav Sinh", role: "ADMIN", roleTitle: "Systems Administrator", initials: "MV", pw: "admin123" },
-  { id: "ENG-101", name: "Jeet", role: "ENGINEER", roleTitle: "Lead Reliability Engineer", initials: "JT", pw: "password123" },
-  { id: "OP-202", name: "Dhruchit", role: "OPERATOR", roleTitle: "Plant Condition Operator", initials: "DH", pw: "password123" }
+  { id: "ADMIN-001", name: "Admin", role: "ADMIN", roleTitle: "System Administrator", initials: "AD", pw: "admin123" },
+  { id: "ENG-101", name: "Engineer", role: "ENGINEER", roleTitle: "Reliability Engineer", initials: "EN", pw: "password123" },
+  { id: "OP-202", name: "Operator", role: "OPERATOR", roleTitle: "Plant Operator", initials: "OP", pw: "password123" },
+  { id: "VIEW-301", name: "Viewer", role: "VIEWER", roleTitle: "Guest, read-only", initials: "VW", pw: "viewer123" }
 ];
 var users = /* @__PURE__ */ new Map();
 function loadUsers() {
   const list = readJson("users.json", null);
-  if (list && list.length) list.forEach((u) => users.set(u.id, u));
-  else {
+  if (list && list.length) {
+    let changed = false;
+    list.forEach((u) => users.set(u.id, u));
+    if (![...users.values()].some((u) => u.role === "VIEWER")) {
+      const s = SEED.find((x) => x.role === "VIEWER");
+      users.set(s.id, {
+        id: s.id,
+        name: s.name,
+        role: s.role,
+        roleTitle: s.roleTitle,
+        initials: s.initials,
+        enabled: true,
+        pwHash: hashPassword(s.pw),
+        createdAt: Date.now(),
+        lastLoginAt: null,
+        pwChangedAt: null
+      });
+      changed = true;
+    }
+    if (changed) saveUsers();
+  } else {
     const now = Date.now();
     for (const s of SEED) {
       users.set(s.id, {
@@ -985,7 +1057,7 @@ function noteFailure(id) {
 function clearFailures(id) {
   failures.delete(id);
 }
-var getMatrix = () => ({ OPERATOR: [], ENGINEER: [] });
+var getMatrix = () => ({ VIEWER: [], OPERATOR: [], ENGINEER: [] });
 function useMatrix(fn) {
   getMatrix = fn;
 }
@@ -1101,6 +1173,7 @@ function loadSettings() {
       thresholds: { ...d.thresholds, ...saved.thresholds || {} },
       params: Object.fromEntries(METRIC_KEYS.map((k) => [k, { ...d.params[k], ...saved.params?.[k] || {} }])),
       matrix: { ...d.matrix, ...saved.matrix || {} },
+      hidden: { ...d.hidden, ...saved.hidden || {} },
       deviceInfo: { ...d.deviceInfo, ...saved.deviceInfo || {} },
       model: { ...d.model, ...saved.model || {} },
       motors: saved.motors?.length ? saved.motors : d.motors,
@@ -1126,7 +1199,7 @@ function customKeys() {
   return settings.customParams.map((c) => c.key);
 }
 function publicConfig() {
-  const { matrix: _m, ...rest } = settings;
+  const { matrix: _m, hidden: _h, ...rest } = settings;
   return { ...rest, activeMotor: activeMotor() };
 }
 function setMotor(input, isNew) {
@@ -1267,7 +1340,11 @@ function setSystem(input) {
     if (JSON.stringify(settings[k]) !== JSON.stringify(v)) changes.push(`${String(k)}: ${JSON.stringify(settings[k])} \u2192 ${JSON.stringify(v)}`);
     settings[k] = v;
   };
-  if (input?.site) set("site", { plantName: str(input.site.plantName, 80, "Plant name"), station: str(input.site.station, 80, "Station") });
+  if (input?.site) {
+    const contactEmail = str(input.site.contactEmail ?? settings.site.contactEmail, 120, "Admin contact e-mail");
+    if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) throw new InputError("Admin contact e-mail: enter a valid address, for example name@gmail.com.");
+    set("site", { plantName: str(input.site.plantName, 80, "Plant name"), station: str(input.site.station, 80, "Station"), contactEmail });
+  }
   if (input?.retentionDays !== void 0) set("retentionDays", Math.round(reqNum(input.retentionDays, "Keep data for (days)", 1, 120)));
   if (input?.tzOffsetMin !== void 0) set("tzOffsetMin", Math.round(reqNum(input.tzOffsetMin, "Time-zone offset (minutes)", -720, 840)));
   if (input?.sessionHours !== void 0) set("sessionHours", reqNum(input.sessionHours, "Session length (hours)", 1, 720));
@@ -1303,10 +1380,19 @@ function setInfo(input) {
   saveSettings();
   return [input?.deviceInfo && "device information", input?.model && "model information"].filter(Boolean).join(" and ") + " updated";
 }
+function setHidden(input) {
+  const clean = (v) => Array.isArray(v) ? [...new Set(v.filter((k) => SECTION_KEYS.includes(k)))] : [];
+  const before = JSON.parse(JSON.stringify(settings.hidden));
+  const after = {};
+  for (const r of EDITABLE_ROLES) after[r] = clean(input?.[r]);
+  settings.hidden = after;
+  saveSettings();
+  return { before, after };
+}
 function setMatrix(input) {
   const clean = (v) => Array.isArray(v) ? [...new Set(v.filter((p) => ALL_PERMISSIONS.includes(p)))] : [];
   const before = JSON.parse(JSON.stringify(settings.matrix));
-  settings.matrix = { OPERATOR: clean(input?.OPERATOR), ENGINEER: clean(input?.ENGINEER) };
+  settings.matrix = { VIEWER: clean(input?.VIEWER), OPERATOR: clean(input?.OPERATOR), ENGINEER: clean(input?.ENGINEER) };
   saveSettings();
   return { before, after: settings.matrix };
 }
@@ -1367,7 +1453,7 @@ function replaceAll(s, m) {
 }
 function loadSettingsFromObject() {
   const d = defaultSettings();
-  settings = { ...d, ...settings, params: { ...d.params, ...settings.params || {} }, matrix: { ...d.matrix, ...settings.matrix || {} } };
+  settings = { ...d, ...settings, site: { ...d.site, ...settings.site || {} }, params: { ...d.params, ...settings.params || {} }, matrix: { ...d.matrix, ...settings.matrix || {} }, hidden: { ...d.hidden, ...settings.hidden || {} } };
   if (!settings.motors?.length) settings.motors = d.motors;
   if (!settings.motors.some((x) => x.id === settings.activeMotorId)) settings.activeMotorId = settings.motors[0].id;
 }
@@ -1404,7 +1490,11 @@ var h = (fn) => async (req, res) => {
     else res.end();
   }
 };
-var stores = { device: new RowStore("device", cfg), demo: new RowStore("demo", cfg) };
+var stores = {
+  device: new RowStore("device", cfg),
+  bench: new RowStore("bench", cfg),
+  demo: new RowStore("demo", cfg)
+};
 var seenKeys = /* @__PURE__ */ new Set();
 var seenQueue = [];
 function isDuplicate(r) {
@@ -1418,6 +1508,7 @@ function isDuplicate(r) {
 }
 var devices = /* @__PURE__ */ new Map();
 var primaryDeviceId = null;
+var primaryMode = "device";
 function deviceStatus(now = Date.now()) {
   const d = primaryDeviceId ? devices.get(primaryDeviceId) : void 0;
   if (!d) return "NEVER_CONNECTED";
@@ -1575,7 +1666,7 @@ function raise(a) {
   alerts.push(alert);
   if (alerts.length > ALERT_CAP) alerts.shift();
   saveAlerts();
-  broadcast({ type: "alert", alert });
+  broadcast({ type: "alert", alert }, (u) => alertVisible(alert, u));
 }
 function step(t, next) {
   if (next === t.committed) {
@@ -1679,9 +1770,31 @@ function deriveAlerts(r) {
   }
 }
 var sockets = /* @__PURE__ */ new Map();
-function broadcast(msg) {
+function broadcast(msg, only) {
   const s = JSON.stringify(msg);
-  sockets.forEach((_t, ws) => ws.readyState === import_ws.WebSocket.OPEN && ws.send(s));
+  sockets.forEach((t, ws) => {
+    if (ws.readyState !== import_ws.WebSocket.OPEN) return;
+    if (only) {
+      const sess = sessions.get(t);
+      const u = sess && users.get(sess.userId);
+      if (!u || !only(u)) return;
+    }
+    ws.send(s);
+  });
+}
+function seesDemo(u) {
+  return !!u && (u.role === "ADMIN" || !hiddenFor(u.role, S().hidden).includes("all.demo"));
+}
+function alertVisible(a, u) {
+  return a.source !== "demo" || seesDemo(u);
+}
+function broadcastState() {
+  sockets.forEach((t, ws) => {
+    if (ws.readyState !== import_ws.WebSocket.OPEN) return;
+    const sess = sessions.get(t);
+    const u = sess ? users.get(sess.userId) : void 0;
+    ws.send(JSON.stringify({ type: "state", state: stateSnapshot(u) }));
+  });
 }
 function sendToUser(userId, msg) {
   const s = JSON.stringify(msg);
@@ -1703,19 +1816,21 @@ onSessionEnd((s, reason) => {
 });
 var configChanged = () => {
   broadcast({ type: "config", version: S().version });
-  broadcast({ type: "state", state: stateSnapshot() });
+  broadcastState();
 };
 function activeSource() {
-  return demoRunning ? "demo" : "device";
+  return demoRunning ? "demo" : primaryMode;
 }
-function stateSnapshot() {
+function stateSnapshot(u) {
   const d = primaryDeviceId ? devices.get(primaryDeviceId) : void 0;
   const m = activeMotor();
+  const demo = seesDemo(u);
   return {
     serverTime: Date.now(),
     schema: SCHEMA_VERSION,
-    activeSource: activeSource(),
-    demo: { running: demoRunning, scenario: demoScenario },
+    activeSource: demo ? activeSource() : primaryMode,
+    benchMode: primaryMode === "bench" && (!demoRunning || !demo),
+    demo: demo ? { running: demoRunning, scenario: demoScenario } : { running: false, scenario: demoScenario },
     deviceStatus: deviceStatus(),
     device: d ?? null,
     ingestionConfigured: !!DEVICE_KEY,
@@ -1726,8 +1841,8 @@ function stateSnapshot() {
     motor: m,
     acquisition: {
       ...ACQUISITION,
-      shaftHz: (m.ratedRpm || 1400) / 60,
-      revPeriodMs: 6e4 / (m.ratedRpm || 1400)
+      shaftHz: (m.ratedRpm || 1500) / 60,
+      revPeriodMs: 6e4 / (m.ratedRpm || 1500)
     }
   };
 }
@@ -1738,7 +1853,7 @@ setInterval(() => {
     const r = liveDemo.row(now, nextLivePhase());
     stores.demo.add(r);
     deriveAlerts(r);
-    broadcast({ type: "rows", source: "demo", rows: [r] });
+    broadcast({ type: "rows", source: "demo", rows: [r] }, seesDemo);
   }
   const st = deviceStatus(now);
   if (st !== lastStatus && primaryDeviceId) {
@@ -1755,7 +1870,7 @@ setInterval(() => {
     }
     lastStatus = st;
   }
-  broadcast({ type: "state", state: stateSnapshot() });
+  broadcastState();
 }, 1e3);
 setInterval(() => Object.values(stores).forEach((s) => s.prune()), 36e5);
 if (DEMO_AUTOSTART) demoRunning = true;
@@ -1767,12 +1882,16 @@ function meJson(a) {
     loginTime: a.s.createdAt,
     roleLabel: ROLE_LABEL[a.u.role],
     station: S().site.station,
-    permissions: userPermissions(a.u)
+    permissions: userPermissions(a.u),
+    hidden: hiddenFor(a.u.role, S().hidden),
+    contactEmail: S().site.contactEmail
   };
 }
 app.get("/api/auth/accounts", (_req, res) => {
-  if (!S().showAccountsOnLogin) return res.json({ accounts: [] });
+  const site = { contactEmail: S().site.contactEmail, plantName: S().site.plantName, station: S().site.station };
+  if (!S().showAccountsOnLogin) return res.json({ accounts: [], ...site });
   res.json({
+    ...site,
     accounts: [...users.values()].filter((u) => u.enabled).map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role] }))
   });
 });
@@ -1804,6 +1923,18 @@ app.post(
     res.json({ status: "success", user: meJson({ s, u }) });
   })
 );
+app.post(
+  "/api/auth/guest",
+  h((req, res) => {
+    const u = [...users.values()].find((x) => x.role === "VIEWER" && x.enabled);
+    if (!u) return res.status(403).json({ error: "Guest viewing is switched off. Ask the admin for an account." });
+    const s = createSession(u, req, S().sessionHours);
+    u.lastLoginAt = Date.now();
+    saveUsers();
+    audit(u, "auth.login", "Signed in as Viewer (guest button)", { sid: s.sid }, req);
+    res.json({ status: "success", user: meJson({ s, u }) });
+  })
+);
 app.get("/api/auth/verify", requireAuth(), (req, res) => {
   res.json({ status: "authenticated", user: meJson(req.auth) });
 });
@@ -1821,6 +1952,7 @@ app.post(
   requireAuth(),
   h((req, res) => {
     const { current, next } = req.body || {};
+    if (req.auth.u.role === "VIEWER") throw new HttpError(403, "The Viewer account is shared, so its password cannot be changed here. Ask the admin.");
     if (!checkPassword(String(current || ""), req.auth.u.pwHash)) throw new HttpError(400, "Your current password is not correct.");
     const p = passwordProblem(next);
     if (p) throw new HttpError(400, p);
@@ -1854,7 +1986,8 @@ app.post("/api/v1/telemetry", (req, res) => {
   let duplicates = 0;
   const extraKeys = customKeys();
   rawRows.forEach((raw, index) => {
-    const { row, error } = normalizeIncoming(raw, "device", now, extraKeys);
+    const src = raw && raw.mode === "bench" ? "bench" : "device";
+    const { row, error } = normalizeIncoming(raw, src, now, src === "bench" ? [...extraKeys, ...BENCH_EXTRA] : extraKeys);
     if (!row) {
       errors.push({ index, error });
       return;
@@ -1890,13 +2023,15 @@ app.post("/api/v1/telemetry", (req, res) => {
     d.model = row.model ?? d.model;
     d.calibrated = row.calibrated ?? d.calibrated;
     d.sensors = row.sensors ?? d.sensors;
-    stores.device.add(row);
-    deriveAlerts(row);
+    d.mode = src;
+    stores[src].add(row);
+    if (src === "device") deriveAlerts(row);
     accepted.push(row);
   });
   if (accepted.length) {
     const wasOnline = lastStatus === "LIVE" || lastStatus === "STALE";
     primaryDeviceId = accepted[accepted.length - 1].device_id;
+    primaryMode = accepted[accepted.length - 1].source === "bench" ? "bench" : "device";
     if (demoRunning) {
       demoRunning = false;
       raise({
@@ -1905,7 +2040,7 @@ app.post("/api/v1/telemetry", (req, res) => {
         device_id: primaryDeviceId,
         severity: "info",
         category: "device",
-        title: "Live device data received \u2014 demo stopped",
+        title: primaryMode === "bench" ? "Bench-test data received \u2014 demo stopped" : "Live device data received \u2014 demo stopped",
         detail: "The dashboard now shows only real measurements from the device."
       });
     } else if (!wasOnline) {
@@ -1920,7 +2055,11 @@ app.post("/api/v1/telemetry", (req, res) => {
       });
     }
     lastStatus = deviceStatus(now);
-    broadcast({ type: "rows", source: "device", rows: accepted });
+    for (const src of ["device", "bench"]) {
+      const part = accepted.filter((r) => r.source === src);
+      if (part.length) broadcast({ type: "rows", source: src, rows: part });
+    }
+    broadcastState();
   }
   const pd = primaryDeviceId ? devices.get(primaryDeviceId) : void 0;
   if (pd && errors.length) pd.rowsRejected += errors.length;
@@ -1935,23 +2074,28 @@ app.post("/api/v1/telemetry", (req, res) => {
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "MHM dashboard", schema: SCHEMA_VERSION, uptimeS: Math.round(process.uptime()) });
 });
-app.get("/api/state", requireAuth(), (_req, res) => res.json(stateSnapshot()));
+app.get("/api/state", requireAuth(), h((req, res) => res.json(stateSnapshot(req.auth.u))));
 app.get("/api/config", requireAuth(), (_req, res) => res.json(publicConfig()));
-function pickSource(q) {
-  return q === "demo" ? "demo" : q === "device" ? "device" : activeSource();
+function pickSource(q, u) {
+  const s = q === "demo" || q === "device" || q === "bench" ? q : activeSource();
+  if (s === "demo" && !seesDemo(u)) {
+    if (q === "demo") throw new HttpError(403, "Your role does not see demo data.");
+    return primaryMode;
+  }
+  return s;
 }
-app.get("/api/telemetry", requireAuth(), (req, res) => {
-  const source = pickSource(req.query.source);
+app.get("/api/telemetry", requireAuth(), h((req, res) => {
+  const source = pickSource(req.query.source, req.auth.u);
   const res_ = req.query.res === "hist" ? "hist" : "live";
   const rows = stores[source][res_];
   const limit = Math.min(1e4, Math.max(1, parseInt(String(req.query.limit || "600"), 10) || 600));
   res.json({ source, resolution: res_, rows: rows.slice(-limit) });
-});
+}));
 app.get(
   "/api/series",
   requireAuth(),
   h((req, res) => {
-    const source = pickSource(req.query.source);
+    const source = pickSource(req.query.source, req.auth.u);
     const to = Math.min(Number(req.query.to) || Date.now(), Date.now() + 6e4);
     const from = Number(req.query.from) || to - 36e5;
     if (from >= to) throw new HttpError(400, "The start must be before the end.");
@@ -1964,7 +2108,7 @@ app.get(
     res.json({ source, from, to, ...stores[source].series(from, to, points) });
   })
 );
-app.get("/api/alerts", requireAuth(), (_req, res) => res.json({ alerts: alerts.slice(-300) }));
+app.get("/api/alerts", requireAuth(), h((req, res) => res.json({ alerts: alerts.filter((a) => alertVisible(a, req.auth.u)).slice(-300) })));
 app.post(
   "/api/alerts/:id/ack",
   requireAuth("alerts.ack"),
@@ -1976,19 +2120,19 @@ app.post(
     a.ack = { by: req.auth.u.id, name: req.auth.u.name, at: Date.now(), note };
     saveAlerts();
     audit(req.auth.u, "alert.ack", `Acknowledged \u201C${a.title}\u201D`, { alert: a.id, note }, req);
-    broadcast({ type: "alert_update", alert: a });
+    broadcast({ type: "alert_update", alert: a }, (u) => alertVisible(a, u));
     res.json({ alert: a });
   })
 );
-app.get("/api/export/days", requireAuth("export.data"), (req, res) => {
-  const source = pickSource(req.query.source);
+app.get("/api/export/days", requireAuth("export.data"), h((req, res) => {
+  const source = pickSource(req.query.source, req.auth.u);
   res.json({ source, days: stores[source].days(), tzOffsetMin: S().tzOffsetMin, retentionDays: S().retentionDays });
-});
+}));
 app.get(
   "/api/export",
   requireAuth("export.data"),
   h(async (req, res) => {
-    const source = pickSource(req.query.source);
+    const source = pickSource(req.query.source, req.auth.u);
     const tz = S().tzOffsetMin;
     const format = req.query.format === "xlsx" ? "xlsx" : "csv";
     const d1 = date(req.query.day || req.query.from, "From date", true);
@@ -2004,7 +2148,7 @@ app.get(
       const want = String(req.query.columns).split(",");
       columns = CSV_COLUMNS.filter((c) => c === "timestamp_utc" || want.includes(c));
     }
-    const extraAll = customKeys();
+    const extraAll = source === "bench" ? [...customKeys(), ...BENCH_EXTRA] : customKeys();
     const extraKeys = req.query.extra === "0" ? [] : req.query.columns ? extraAll.filter((k) => String(req.query.columns).split(",").includes(k)) : extraAll;
     const pick = function* () {
       let lastB = -1;
@@ -2018,9 +2162,9 @@ app.get(
     let count = 0;
     for (const _ of pick()) count++;
     if (!count) {
-      throw new HttpError(404, `No ${source === "demo" ? "demo" : "device"} rows between ${d1} and ${d2}. Pick days that have data.`);
+      throw new HttpError(404, `No ${source} rows between ${d1} and ${d2}. Pick days that have data.`);
     }
-    const who = source === "demo" ? "DEMO-DATA" : primaryDeviceId || activeMotor().id;
+    const who = source === "demo" ? "DEMO-DATA" : source === "bench" ? `BENCH-${primaryDeviceId || "TEST"}` : primaryDeviceId || activeMotor().id;
     const res_ = stepS === 10 ? "10s" : stepS === 60 ? "1min" : stepS === 600 ? "10min" : "1h";
     const name = `MHM_${who}_${d1 === d2 ? d1 : `${d1}_to_${d2}`}_${res_}_v${SCHEMA_VERSION}`;
     res.setHeader("X-Row-Count", String(count));
@@ -2143,8 +2287,8 @@ app.post(
       cycleT = 0;
     }
     audit(req.auth.u, "demo.control", `Demo ${action || "scenario"}${scenario ? ` (${scenario})` : ""}`, void 0, req);
-    broadcast({ type: "state", state: stateSnapshot() });
-    res.json(stateSnapshot());
+    broadcastState();
+    res.json(stateSnapshot(req.auth.u));
   })
 );
 var admin = import_express.default.Router();
@@ -2322,13 +2466,30 @@ admin.put(
 admin.put("/thresholds", h((req, res) => done(req, res, "settings.thresholds", setThresholds(req.body))));
 admin.put("/system", h((req, res) => done(req, res, "settings.system", setSystem(req.body))));
 admin.put("/info", h((req, res) => done(req, res, "settings.info", setInfo(req.body))));
-admin.get("/permissions", (_req, res) => res.json({ matrix: S().matrix }));
+admin.get("/permissions", (_req, res) => res.json({ matrix: S().matrix, hidden: S().hidden }));
+admin.put(
+  "/visibility",
+  h((req, res) => {
+    const { before, after } = setHidden(req.body?.hidden);
+    const label = (k) => SECTIONS.find((x) => x.key === k)?.label ?? k;
+    const diff = [];
+    for (const role of EDITABLE_ROLES) {
+      const hid = after[role].filter((k) => !before[role]?.includes(k));
+      const shown = (before[role] || []).filter((k) => !after[role].includes(k));
+      if (hid.length) diff.push(`${ROLE_LABEL[role]} hides ${hid.map(label).join(", ")}`);
+      if (shown.length) diff.push(`${ROLE_LABEL[role]} shows ${shown.map(label).join(", ")}`);
+    }
+    sessions.forEach((x) => sendToUser(x.userId, { type: "me_changed" }));
+    broadcastState();
+    done(req, res, "settings.visibility", diff.join("; ") || "No change", { before, after });
+  })
+);
 admin.put(
   "/permissions",
   h((req, res) => {
     const { before, after } = setMatrix(req.body?.matrix);
     const diff = [];
-    for (const role of ["OPERATOR", "ENGINEER"]) {
+    for (const role of ["VIEWER", "OPERATOR", "ENGINEER"]) {
       const add = after[role].filter((p) => !before[role].includes(p));
       const rem = before[role].filter((p) => !after[role].includes(p));
       if (add.length) diff.push(`${ROLE_LABEL[role]} +${add.join(", +")}`);
@@ -2364,6 +2525,7 @@ admin.get(
     dataDir: DATA_DIR,
     totalBytes: dirSizeBytes(DATA_DIR),
     device: stores.device.stats(),
+    bench: stores.bench.stats(),
     demo: stores.demo.stats(),
     retentionDays: S().retentionDays,
     renderFree: !!process.env.RENDER && !process.env.DATA_DIR
@@ -2372,7 +2534,7 @@ admin.get(
 admin.delete(
   "/buffer",
   h((req, res) => {
-    const source = req.query.source === "demo" ? "demo" : "device";
+    const source = req.query.source === "demo" ? "demo" : req.query.source === "bench" ? "bench" : "device";
     const st = stores[source].stats();
     stores[source].clear();
     broadcast({ type: "cleared", source });
@@ -2467,9 +2629,10 @@ app.use("/api/admin", admin);
 app.use("/api", (_req, res) => res.status(404).json({ error: "Unknown API route." }));
 async function start() {
   const t0 = Date.now();
+  const nb = await stores.bench.loadFromDisk();
   const nd = await stores.device.loadFromDisk();
   const nm = await stores.demo.loadFromDisk();
-  console.log(`Loaded ${nd} device and ${nm} demo rows from ${DATA_DIR} in ${Date.now() - t0} ms`);
+  console.log(`Loaded ${nd} device, ${nb} bench and ${nm} demo rows from ${DATA_DIR} in ${Date.now() - t0} ms`);
   const server = import_http.default.createServer(app);
   const wss = new import_ws.WebSocketServer({ noServer: true });
   server.on("upgrade", (req, socket, head) => {
@@ -2484,18 +2647,19 @@ async function start() {
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       sockets.set(ws, a.s.token);
-      wss.emit("connection", ws);
+      wss.emit("connection", ws, a.u);
     });
   });
-  wss.on("connection", (ws) => {
-    const src = activeSource();
+  wss.on("connection", (ws, u) => {
+    const state = stateSnapshot(u);
+    const src = state.activeSource;
     ws.send(
       JSON.stringify({
         type: "snapshot",
-        state: stateSnapshot(),
+        state,
         rows: stores[src].live.slice(-300),
         source: src,
-        alerts: alerts.slice(-150)
+        alerts: alerts.filter((x) => alertVisible(x, u)).slice(-150)
       })
     );
     ws.on("message", () => {

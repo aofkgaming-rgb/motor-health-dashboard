@@ -49,6 +49,7 @@ const ADMIN: NavItem[] = [
 export const PAGE_TITLES: Record<PageKey, string> = Object.fromEntries([...MONITOR, ...ADMIN].map((n) => [n.key, n.label])) as any;
 
 const ROLE_STYLE: Record<AuthUser['role'], { bg: string; fg: string }> = {
+  VIEWER: { bg: 'rgba(255,255,255,0.05)', fg: '#cbd5e1' },
   OPERATOR: { bg: 'rgba(255,255,255,0.08)', fg: '#e2e8f0' },
   ENGINEER: { bg: 'rgba(42,120,214,0.28)', fg: '#cfe3fb' },
   ADMIN: { bg: '#f8fafc', fg: '#0f172a' },
@@ -73,9 +74,10 @@ function StatusIndicator({ state, clockOffset }: { state: ServerState | null; cl
     text = 'Demo data';
   } else if (state.device) {
     const age = ago(now - state.device.lastSeen);
+    const bench = state.activeSource === 'bench';
     if (state.deviceStatus === 'LIVE') {
-      dot = 'var(--good)';
-      text = `Live · ${state.device.device_id}`;
+      dot = bench ? 'var(--warn)' : 'var(--good)';
+      text = `${bench ? 'Bench test' : 'Live'} · ${state.device.device_id}`;
     } else if (state.deviceStatus === 'STALE') {
       dot = 'var(--warn)';
       text = `Stale · last row ${age}`;
@@ -198,7 +200,7 @@ function AccountMenu({ user, onLogout }: { user: AuthUser; onLogout: () => void 
         <span className="hidden sm:block leading-tight text-left">
           <span className="block text-[12.5px] font-medium text-[var(--text)]">{user.name}</span>
           <span className="block text-[11px] text-[var(--muted)]">
-            {user.roleLabel} · {user.id}
+            {user.name === user.roleLabel ? user.id : `${user.roleLabel} · ${user.id}`}
           </span>
         </span>
         <ChevronDown size={14} className="text-[var(--muted)]" aria-hidden />
@@ -211,6 +213,14 @@ function AccountMenu({ user, onLogout }: { user: AuthUser; onLogout: () => void 
               {user.roleTitle} · {user.roleLabel}
             </div>
             <div className="text-[12px] text-[var(--muted)] mt-1">{ROLE_PURPOSE[user.role]}.</div>
+            {user.role !== 'ADMIN' && user.contactEmail && (
+              <div className="text-[12px] text-[var(--text-2)] mt-2">
+                Contact the admin:{' '}
+                <a className="text-[var(--accent-ink)] hover:underline" href={`mailto:${user.contactEmail}`}>
+                  {user.contactEmail}
+                </a>
+              </div>
+            )}
           </div>
           <div className="px-4 py-3 border-b border-[var(--border)]">
             <div className="eyebrow mb-1.5 flex items-center gap-1">
@@ -224,7 +234,7 @@ function AccountMenu({ user, onLogout }: { user: AuthUser; onLogout: () => void 
               {user.role === 'ADMIN' && <li className="font-medium text-[var(--text)]">All administration pages</li>}
             </ul>
           </div>
-          <div className="px-4 py-3 border-b border-[var(--border)]">
+          {user.role !== 'VIEWER' && <div className="px-4 py-3 border-b border-[var(--border)]">
             {!pwOpen ? (
               <button type="button" className="btn w-full justify-center" onClick={() => setPwOpen(true)}>
                 <KeyRound size={14} /> Change my password
@@ -250,7 +260,7 @@ function AccountMenu({ user, onLogout }: { user: AuthUser; onLogout: () => void 
                 </div>
               </form>
             )}
-          </div>
+          </div>}
           <div className="px-4 py-3">
             <button type="button" className="btn w-full justify-center" onClick={onLogout}>
               <LogOut size={14} /> Sign out
@@ -286,6 +296,7 @@ export function Shell({
   children: React.ReactNode;
 }) {
   const isDemo = state?.activeSource === 'demo';
+  const isBench = state?.activeSource === 'bench';
   const monitor = MONITOR.filter((n) => canOpen(user, n.key));
   const isAdmin = user.role === 'ADMIN';
   const m = state?.motor ?? config?.activeMotor;
@@ -302,7 +313,7 @@ export function Shell({
             <span className="text-[11px] font-semibold uppercase tracking-wide rounded px-1.5 py-0.5" style={{ background: rs.bg, color: rs.fg }}>
               {user.roleLabel}
             </span>
-            <span className="text-[12px] text-slate-300 truncate">{user.name}</span>
+            {user.name !== user.roleLabel && <span className="text-[12px] text-slate-300 truncate">{user.name}</span>}
           </div>
         </div>
         <div className="flex lg:flex-col overflow-x-auto lg:overflow-visible w-full">
@@ -346,6 +357,19 @@ export function Shell({
             <WifiOff size={14} /> Lost connection to the dashboard server. Reconnecting automatically — values below may be out of date.
           </div>
         )}
+        {isBench && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-4 lg:px-6 py-2 text-[13px] border-b"
+            style={{ background: 'var(--warn-soft)', color: 'var(--warn-ink)', borderColor: 'var(--warn)' }}
+          >
+            <FlaskConical size={15} aria-hidden />
+            <strong className="font-semibold tracking-wide">BENCH TEST MODE — MOTOR NOT CONNECTED</strong>
+            <span className="text-[12.5px]">Real sensor readings from the bench. No health decision, current disabled.</span>
+            <InfoButton content={INFO.bench} />
+          </div>
+        )}
+
         {isDemo && (
           <div
             role="status"

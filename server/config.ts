@@ -4,7 +4,7 @@
  */
 import crypto from 'crypto';
 import { THRESHOLDS } from '../src/shared/contract';
-import { ALL_PERMISSIONS, Permission, PermissionMatrix } from '../src/shared/rbac';
+import { ALL_PERMISSIONS, EDITABLE_ROLES, HiddenMatrix, Permission, PermissionMatrix, SECTION_KEYS } from '../src/shared/rbac';
 import {
   CUSTOM_KEY_RE,
   CustomParam,
@@ -87,6 +87,7 @@ export function loadSettings() {
       thresholds: { ...d.thresholds, ...(saved.thresholds || {}) },
       params: Object.fromEntries(METRIC_KEYS.map((k) => [k, { ...d.params[k], ...(saved.params?.[k] || {}) }])) as any,
       matrix: { ...d.matrix, ...(saved.matrix || {}) },
+      hidden: { ...d.hidden, ...(saved.hidden || {}) },
       deviceInfo: { ...d.deviceInfo, ...(saved.deviceInfo || {}) },
       model: { ...d.model, ...(saved.model || {}) },
       motors: saved.motors?.length ? saved.motors : d.motors,
@@ -118,7 +119,7 @@ export function customKeys(): string[] {
 
 /** What every signed-in user needs to draw the dashboard (no secrets, no user list). */
 export function publicConfig() {
-  const { matrix: _m, ...rest } = settings;
+  const { matrix: _m, hidden: _h, ...rest } = settings;
   return { ...rest, activeMotor: activeMotor() };
 }
 
@@ -242,7 +243,11 @@ export function setSystem(input: any): string {
     if (JSON.stringify(settings[k]) !== JSON.stringify(v)) changes.push(`${String(k)}: ${JSON.stringify(settings[k])} → ${JSON.stringify(v)}`);
     settings[k] = v;
   };
-  if (input?.site) set('site', { plantName: str(input.site.plantName, 80, 'Plant name'), station: str(input.site.station, 80, 'Station') });
+  if (input?.site) {
+    const contactEmail = str(input.site.contactEmail ?? settings.site.contactEmail, 120, 'Admin contact e-mail');
+    if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) throw new InputError('Admin contact e-mail: enter a valid address, for example name@gmail.com.');
+    set('site', { plantName: str(input.site.plantName, 80, 'Plant name'), station: str(input.site.station, 80, 'Station'), contactEmail });
+  }
   if (input?.retentionDays !== undefined) set('retentionDays', Math.round(reqNum(input.retentionDays, 'Keep data for (days)', 1, 120)));
   if (input?.tzOffsetMin !== undefined) set('tzOffsetMin', Math.round(reqNum(input.tzOffsetMin, 'Time-zone offset (minutes)', -720, 840)));
   if (input?.sessionHours !== undefined) set('sessionHours', reqNum(input.sessionHours, 'Session length (hours)', 1, 720));
@@ -282,11 +287,21 @@ export function setInfo(input: any): string {
   return [input?.deviceInfo && 'device information', input?.model && 'model information'].filter(Boolean).join(' and ') + ' updated';
 }
 
+export function setHidden(input: any): { before: HiddenMatrix; after: HiddenMatrix } {
+  const clean = (v: any): string[] => (Array.isArray(v) ? [...new Set(v.filter((k: any) => SECTION_KEYS.includes(k)))] as string[] : []);
+  const before = JSON.parse(JSON.stringify(settings.hidden));
+  const after = {} as HiddenMatrix;
+  for (const r of EDITABLE_ROLES) after[r] = clean(input?.[r]);
+  settings.hidden = after;
+  saveSettings();
+  return { before, after };
+}
+
 export function setMatrix(input: any): { before: PermissionMatrix; after: PermissionMatrix } {
   const clean = (v: any): Permission[] =>
     Array.isArray(v) ? [...new Set(v.filter((p: any) => ALL_PERMISSIONS.includes(p)))] as Permission[] : [];
   const before = JSON.parse(JSON.stringify(settings.matrix));
-  settings.matrix = { OPERATOR: clean(input?.OPERATOR), ENGINEER: clean(input?.ENGINEER) };
+  settings.matrix = { VIEWER: clean(input?.VIEWER), OPERATOR: clean(input?.OPERATOR), ENGINEER: clean(input?.ENGINEER) };
   saveSettings();
   return { before, after: settings.matrix };
 }
@@ -358,7 +373,7 @@ export function replaceAll(s: Settings, m: MaintenanceRecord[]) {
 }
 function loadSettingsFromObject() {
   const d = defaultSettings();
-  settings = { ...d, ...settings, params: { ...d.params, ...(settings.params || {}) }, matrix: { ...d.matrix, ...(settings.matrix || {}) } };
+  settings = { ...d, ...settings, site: { ...d.site, ...(settings.site || {}) }, params: { ...d.params, ...(settings.params || {}) }, matrix: { ...d.matrix, ...(settings.matrix || {}) }, hidden: { ...d.hidden, ...(settings.hidden || {}) } };
   if (!settings.motors?.length) settings.motors = d.motors;
   if (!settings.motors.some((x) => x.id === settings.activeMotorId)) settings.activeMotorId = settings.motors[0].id;
 }

@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import type { AuthUser } from '../../types';
-import { DEFAULT_MATRIX, Permission, PermissionMatrix, PERMISSIONS, ROLE_LABEL, ROLE_PURPOSE } from '../../shared/rbac';
+import { DEFAULT_HIDDEN, DEFAULT_MATRIX, EDITABLE_ROLES, HiddenMatrix, Permission, PermissionMatrix, PERMISSIONS, ROLE_LABEL, ROLE_PURPOSE, SECTIONS } from '../../shared/rbac';
 import { INFO } from '../../content/info';
 import { Card } from '../../components/ui';
 import { api } from '../../lib/useLive';
 import { Banner, Msg } from './common';
 
-const EDITABLE = ['OPERATOR', 'ENGINEER'] as const;
+const EDITABLE = ['VIEWER', 'OPERATOR', 'ENGINEER'] as const;
 
 export function AdminPermissions({ token }: { token: string; user: AuthUser }) {
   const [saved, setSaved] = useState<PermissionMatrix | null>(null);
@@ -48,8 +48,8 @@ export function AdminPermissions({ token }: { token: string; user: AuthUser }) {
   return (
     <div className="space-y-4">
       <Banner msg={msg} />
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {(['OPERATOR', 'ENGINEER', 'ADMIN'] as const).map((r) => (
+      <section className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        {(['VIEWER', 'OPERATOR', 'ENGINEER', 'ADMIN'] as const).map((r) => (
           <div key={r} className="card p-4">
             <div className="text-[13px] font-semibold">{ROLE_LABEL[r]}</div>
             <p className="text-[12.5px] text-[var(--text-2)] mt-0.5">{ROLE_PURPOSE[r]}.</p>
@@ -79,7 +79,7 @@ export function AdminPermissions({ token }: { token: string; user: AuthUser }) {
                 <div className="font-medium">Overview, live values and alerts</div>
                 <div className="text-[12px] text-[var(--muted)]">Every signed-in user</div>
               </td>
-              {[0, 1, 2].map((i) => (
+              {[0, 1, 2, 3].map((i) => (
                 <td key={i} className="text-center">
                   <input type="checkbox" checked disabled aria-label="Always allowed" />
                 </td>
@@ -88,7 +88,7 @@ export function AdminPermissions({ token }: { token: string; user: AuthUser }) {
             {groups.map((g) => (
               <React.Fragment key={g}>
                 <tr>
-                  <td colSpan={4} className="eyebrow bg-[var(--surface-2)]">
+                  <td colSpan={5} className="eyebrow bg-[var(--surface-2)]">
                     {g}
                   </td>
                 </tr>
@@ -121,12 +121,11 @@ export function AdminPermissions({ token }: { token: string; user: AuthUser }) {
                 <div className="font-medium">Administration pages</div>
                 <div className="text-[12px] text-[var(--muted)]">Users, motor & parameters, permissions, audit log, system & data</div>
               </td>
-              <td className="text-center">
-                <input type="checkbox" disabled aria-label="Not available" />
-              </td>
-              <td className="text-center">
-                <input type="checkbox" disabled aria-label="Not available" />
-              </td>
+              {EDITABLE.map((r) => (
+                <td key={r} className="text-center">
+                  <input type="checkbox" disabled aria-label="Not available" />
+                </td>
+              ))}
               <td className="text-center">
                 <input type="checkbox" checked disabled aria-label="Always" />
               </td>
@@ -146,6 +145,133 @@ export function AdminPermissions({ token }: { token: string; user: AuthUser }) {
           <span className="text-[12px] text-[var(--muted)]">The server checks these on every request; the admin column cannot be changed.</span>
         </div>
       </Card>
+
+      <Visibility token={token} />
     </div>
+  );
+}
+
+/** What each role sees on screen. Ticked = shown. The admin always sees everything. */
+function Visibility({ token }: { token: string }) {
+  const [saved, setSaved] = useState<HiddenMatrix | null>(null);
+  const [h, setH] = useState<HiddenMatrix | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api<{ hidden: HiddenMatrix }>(token, '/api/admin/permissions')
+      .then((d) => {
+        setSaved(d.hidden);
+        setH(JSON.parse(JSON.stringify(d.hidden)));
+      })
+      .catch((e) => setMsg({ ok: false, text: e.message }));
+  }, [token]);
+
+  if (!h || !saved) return null;
+  const dirty = JSON.stringify(h) !== JSON.stringify(saved);
+  const shown = (r: (typeof EDITABLE_ROLES)[number], k: string) => !(h[r] || []).includes(k);
+  const toggle = (r: (typeof EDITABLE_ROLES)[number], k: string) =>
+    setH({ ...h, [r]: shown(r, k) ? [...(h[r] || []), k] : h[r].filter((x) => x !== k) });
+  const setAll = (r: (typeof EDITABLE_ROLES)[number], on: boolean) => setH({ ...h, [r]: on ? [] : SECTIONS.map((s) => s.key) });
+
+  const save = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const d = await api<{ settings: { hidden: HiddenMatrix } }>(token, '/api/admin/visibility', { method: 'PUT', body: JSON.stringify({ hidden: h }) });
+      setSaved(d.settings.hidden);
+      setH(JSON.parse(JSON.stringify(d.settings.hidden)));
+      setMsg({ ok: true, text: 'Saved. Every signed-in user’s screen updates now; the change is in the audit log.' });
+    } catch (e: any) {
+      setMsg({ ok: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pages = [...new Set(SECTIONS.map((s) => s.page))];
+
+  return (
+    <>
+      <Banner msg={msg} />
+      <Card title="What each role sees on screen" bodyClass="p-0 overflow-x-auto">
+        <p className="px-4 pt-3 pb-2 text-[12.5px] text-[var(--text-2)] border-b border-[var(--border)]">
+          Tick a box to show that part of the screen to the role, untick to hide it. A section only shows if the role may also open its page
+          (table above). The admin always sees everything, including demo data.
+        </p>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Section</th>
+              {EDITABLE_ROLES.map((r) => (
+                <th key={r} className="text-center">
+                  {ROLE_LABEL[r]}
+                </th>
+              ))}
+              <th className="text-center">Admin</th>
+            </tr>
+            <tr>
+              <td className="text-[12px] text-[var(--muted)]">Quick set</td>
+              {EDITABLE_ROLES.map((r) => (
+                <td key={r} className="text-center whitespace-nowrap">
+                  <button type="button" className="text-[12px] text-[var(--accent-ink)] hover:underline cursor-pointer" onClick={() => setAll(r, true)}>
+                    All
+                  </button>
+                  {' · '}
+                  <button type="button" className="text-[12px] text-[var(--accent-ink)] hover:underline cursor-pointer" onClick={() => setAll(r, false)}>
+                    None
+                  </button>
+                </td>
+              ))}
+              <td />
+            </tr>
+          </thead>
+          <tbody>
+            {pages.map((pg) => (
+              <React.Fragment key={pg}>
+                <tr>
+                  <td colSpan={EDITABLE_ROLES.length + 2} className="eyebrow bg-[var(--surface-2)]">
+                    {pg}
+                  </td>
+                </tr>
+                {SECTIONS.filter((s) => s.page === pg).map((s) => (
+                  <tr key={s.key}>
+                    <td>
+                      <div className="font-medium">{s.label}</div>
+                      {s.help && <div className="text-[12px] text-[var(--muted)]">{s.help}</div>}
+                    </td>
+                    {EDITABLE_ROLES.map((r) => (
+                      <td key={r} className="text-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`${ROLE_LABEL[r]} sees ${s.label}`}
+                          checked={shown(r, s.key)}
+                          onChange={() => toggle(r, s.key)}
+                          className="w-4 h-4 cursor-pointer"
+                        />
+                      </td>
+                    ))}
+                    <td className="text-center">
+                      <input type="checkbox" checked disabled aria-label={`Admin sees ${s.label} (always)`} />
+                    </td>
+                  </tr>
+                ))}
+              </React.Fragment>
+            ))}
+          </tbody>
+        </table>
+        <div className="px-4 py-3 border-t border-[var(--border)] flex flex-wrap items-center gap-2">
+          <button type="button" className="btn btn-primary" disabled={!dirty || busy} onClick={save}>
+            {busy ? 'Saving…' : 'Save what each role sees'}
+          </button>
+          <button type="button" className="btn" disabled={!dirty} onClick={() => setH(JSON.parse(JSON.stringify(saved)))}>
+            Discard changes
+          </button>
+          <button type="button" className="btn" onClick={() => setH(JSON.parse(JSON.stringify(DEFAULT_HIDDEN)))}>
+            Use project defaults
+          </button>
+        </div>
+      </Card>
+    </>
   );
 }

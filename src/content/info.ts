@@ -109,7 +109,7 @@ export const PARAMS: ParamMeta[] = [
       how: 'J = σ(T) / mean(T) × 100 %, where T is the time between consecutive Hall-sensor pulses, over a window of 50 revolutions.',
       details: [
         { label: 'Sensor', text: 'A3144 Hall sensor facing a 6 × 3 mm magnet on the shaft (one pulse per revolution), timed by a hardware interrupt on Board A at 1 µs resolution.' },
-        { label: 'Unit and window', text: 'Percent. At 1400 rpm one revolution takes about 42.9 ms, so 50 revolutions is about 2.1 s, and 1 µs is about 0.002 % of a revolution.' },
+        { label: 'Unit and window', text: 'Percent. At 1500 rpm one revolution takes 40 ms, so 50 revolutions is about 2.0 s, and 1 µs is about 0.002 % of a revolution.' },
         { label: 'Fault relevance', text: 'Still being evaluated in this project: public datasets do not contain shaft-pulse timing, so jitter is judged against your own healthy baseline rather than learned from data.' },
         { label: 'In this project', text: 'Kept out of the trained model; monitored through its z-score against the healthy baseline.' },
         { label: 'Limitations', text: 'Supply-frequency drift, load changes and a loosely fixed magnet also change jitter. The magnet itself adds a small imbalance unless balanced by an equal mass opposite it.' },
@@ -182,7 +182,7 @@ export const INFO: Record<string, InfoContent> = {
     why: 'Speed below synchronous (1500 rpm for this 4-pole, 50 Hz motor) reflects slip, which increases with load.',
     how: 'rpm = 60 / mean(T), with T the revolution period in seconds.',
     details: [
-      { label: 'Nameplate', text: '1400 rpm at full load. At light load on the bench, expect closer to 1500 rpm.' },
+      { label: 'Rated speed', text: 'Set by the admin in Motor & parameters (1500 rpm by default).' },
     ],
   },
   temp_c: {
@@ -229,6 +229,17 @@ export const INFO: Record<string, InfoContent> = {
       { label: 'Automatic stop', text: 'The demo stops as soon as a real device sends data, and cannot be started while a device is live.' },
     ],
   },
+  bench: {
+    title: 'Bench test mode',
+    what: 'Real readings from the two ESP32 boards and their sensors on the bench, with no motor connected. Board B marks every row "mode": "bench".',
+    why: 'Lets each sensor, the UART link, the RTC, the OLED and the dashboard be checked end to end before the device is installed on a motor.',
+    details: [
+      { label: 'Separation', text: 'Bench rows are stored separately from motor rows and exported with “BENCH-” in the file name. They never trigger health alerts.' },
+      { label: 'Not measured', text: 'Phase current, model output and baseline deviation are not used in bench testing and show as disabled or N/A.' },
+      { label: 'Time', text: 'Board B adds the time from its DS3231 clock, which holds IST. The dashboard shows all times in IST.' },
+      { label: 'Extra values', text: 'Ambient temperature, object − ambient difference, real sample rate, mean X/Y/Z acceleration and the Hall pulse count are bench-only diagnostics.' },
+    ],
+  },
   storage: {
     title: 'Where history is kept',
     what: 'The server keeps every row for 15 minutes, one row per 10 s for 24 hours, and one row per minute for the retention period (31 days by default). One file per calendar day, at 10 s, is kept for exports.',
@@ -260,11 +271,11 @@ export const INFO: Record<string, InfoContent> = {
   },
   access: {
     title: 'Role-based access',
-    what: 'Each account has a role: Operator, Engineer or Admin. The role decides which pages and actions are available.',
+    what: 'Each account has a role: Viewer, Operator, Engineer or Admin. The role decides which pages and actions are available.',
     why: 'Least privilege: each person gets the controls their job needs, which avoids accidental changes and makes every change traceable in the audit log.',
     details: [
       { label: 'Enforced on the server', text: 'The server checks the role on every request. Hiding a button is only for convenience.' },
-      { label: 'Changing access', text: 'The admin can change what Operators and Engineers may do in Administration → Permissions. The change applies immediately.' },
+      { label: 'Changing access', text: 'The admin can change what Viewers, Operators and Engineers may do in Administration → Permissions. The change applies immediately.' },
     ],
   },
 };

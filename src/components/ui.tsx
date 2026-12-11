@@ -64,7 +64,7 @@ export function InfoButton({ content, label }: { content: InfoContent; label?: s
   }, [open]);
 
   return (
-    <span className="relative inline-flex">
+    <span className="help relative inline-flex">
       <button
         ref={btn}
         type="button"

@@ -26,7 +26,14 @@ export const FEATURE_KEYS: FeatureKey[] = [
   'temp_rise_c_min',
 ];
 
-export type Source = 'device' | 'demo';
+export type Source = 'device' | 'bench' | 'demo';
+
+/**
+ * Extra numeric values a BENCH row may carry (sent by ESP32_B_Dashboard_Test with
+ * "mode":"bench"). Kept in row.extra and exported as extra columns after the 21
+ * standard ones. Bench rows never carry current, class, model or baseline values.
+ */
+export const BENCH_EXTRA = ['t_amb_c', 't_diff_c', 'fs_hz', 'ax_g', 'ay_g', 'az_g', 'pulses', 'a_seq'] as const;
 
 /** One feature row, exactly as stored and exported. Missing values are null — never 0. */
 export interface TelemetryRow {
@@ -360,7 +367,7 @@ export const MOTOR = {
   voltage: '415 V, 3-phase, 50 Hz',
   connection: 'Delta (as wired on the bench; nameplate shows star)',
   ratedCurrent: '2.0 A (line)',
-  ratedRpm: 1400,
+  ratedRpm: 1500,
   poles: 4,
   frame: '80',
   insulation: 'Class B',
@@ -371,8 +378,8 @@ export const ACQUISITION = {
   sampleRateHz: 3200,
   featureWindowS: 1,
   jitterWindowRevs: 50,
-  shaftHz: 1400 / 60, // 23.3 Hz
-  revPeriodMs: 60000 / 1400, // 42.9 ms
+  shaftHz: 1500 / 60, // 25 Hz
+  revPeriodMs: 60000 / 1500, // 40 ms
   kurtosisConvention: 'Pearson (Gaussian = 3.0, not excess)',
   vibrationUnit: 'g (acceleration)',
   inferenceLocation: 'On-device: ESP32 Board B (Random Forest, exported to C++)',

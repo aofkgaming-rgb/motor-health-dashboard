@@ -29,17 +29,26 @@ npm run dev               # http://localhost:3000
 ```
 
 First-run accounts (change the passwords in Administration → Users & sessions):
-`ADMIN-001` / `admin123` · `ENG-101` / `password123` · `OP-202` / `password123`
+`ADMIN-001` / `admin123` · `ENG-101` / `password123` · `OP-202` / `password123` · `VIEW-301` / `viewer123` (guests do not need it: use the "View as guest" button)
 
 ## Roles (RBAC)
 
 | Role | Sidebar | Can do (project default) |
 |---|---|---|
-| Operator (Dhruchit) | Overview, Parameters, Alerts, Maintenance | Watch the status banner, acknowledge alerts, view maintenance, 24 h charts |
-| Engineer (Jeet) | + Edge AI, History & export, Device | 7/30-day trends, one-day and date-range CSV/Excel export, add/edit maintenance, demo control |
-| Admin (Manav Sinh) | + Administration: Users & sessions, Motor & parameters, Permissions, Audit log, System & data | Everything: users, force sign-out, motor profiles, parameter names/limits/custom parameters/ⓘ text, thresholds, permissions, backup/restore, SD-card import |
+| Viewer (guest) | Overview, Parameters, Edge AI, History (trends only), Device, Maintenance, Alerts | Look only. Cannot export, acknowledge, edit or change anything. One-click "View as guest" button on the login page |
+| Operator | Overview, Parameters, Alerts, Maintenance | Watch the status banner, acknowledge alerts, view maintenance, 24 h charts |
+| Engineer | + Edge AI, History & export, Device | 7/30-day trends, one-day and date-range CSV/Excel export, add/edit maintenance, demo control |
+| Admin | + Administration: Users & sessions, Motor & parameters, Permissions, Audit log, System & data | Everything: users, force sign-out, motor profiles, parameter names/limits/custom parameters/ⓘ text, thresholds, permissions, backup/restore, SD-card import |
 
-The admin can change what Operators and Engineers may do in **Permissions** — no code change. Every API route checks the role on the server (`server/auth.ts`), and every action is written to the audit log.
+The admin can change what Viewers, Operators and Engineers may do in **Permissions** — no code change. Every API route checks the role on the server (`server/auth.ts`), and every action is written to the audit log.
+
+### What each role sees (Administration → Permissions)
+
+Below the permission table, **What each role sees on screen** has one switch per role for every section: each Overview card, Parameters (trend, day by day, z-score, About), Edge AI cards, Maintenance cards, History charts/table/columns, every Device card, the ⓘ explanations and help notes, and **Demo data**. The admin always sees everything.
+
+- **Demo data** is off for Viewer, Operator and Engineer by default. With it off, the server never sends that role demo rows, demo alerts or any demo label: the role sees only real measurements (or "No device connected"). Turn it on to show them the demo, clearly labelled.
+- Default for the Viewer: no ⓘ/help notes, no z-score or About on Parameters, and on Device only the Device and Motor cards.
+- The admin contact e-mail (System & data) is shown on the sign-in page, in every user's account menu and on "not available" pages.
 
 ## Data kept by the server
 

@@ -1,15 +1,18 @@
 export function fmt(v: number | null | undefined, decimals = 2): string {
-  if (v === null || v === undefined || !Number.isFinite(v)) return '—';
+  if (v === null || v === undefined || !Number.isFinite(v)) return 'N/A';
   return v.toFixed(decimals);
 }
 
+/** All times are shown in Indian Standard Time, whatever the viewer's computer is set to. */
+export const TIME_ZONE = 'Asia/Kolkata';
+
 export function clockTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: TIME_ZONE });
 }
 
 export function dateTime(ts: number): string {
   const d = new Date(ts);
-  return `${d.toLocaleDateString([], { day: '2-digit', month: 'short' })} ${clockTime(ts)}`;
+  return `${d.toLocaleDateString([], { day: '2-digit', month: 'short', timeZone: TIME_ZONE })} ${clockTime(ts)}`;
 }
 
 export function ago(ms: number): string {
