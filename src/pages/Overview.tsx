@@ -200,8 +200,12 @@ export function Overview({
           </div>
           <div className="basis-full sm:basis-auto sm:text-right text-[12px] text-[var(--text-2)] num">
             Updated {clockTime(latest.ts)}
-            <br />
-            {bench ? 'Bench test (IST)' : latest.model === 'demo' ? (sees(user, 'all.demo') ? 'Demo data' : '') : latest.model ? `Model ${latest.model}` : ''}
+            {(bench || (latest.model && latest.model !== 'demo')) && (
+              <>
+                <br />
+                {bench ? 'Bench test (IST)' : `Model ${latest.model}`}
+              </>
+            )}
           </div>
         </div>
       </section>

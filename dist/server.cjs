@@ -381,9 +381,9 @@ var SECTIONS = [
 ];
 var SECTION_KEYS = SECTIONS.map((s) => s.key);
 var DEFAULT_HIDDEN = {
-  VIEWER: ["all.demo", "all.help", "par.z", "par.about", "dev.sensors", "dev.ingestion", "dev.acq", "dev.wiring", "dev.packet", "dev.serverdata"],
-  OPERATOR: ["all.demo"],
-  ENGINEER: ["all.demo"]
+  VIEWER: ["all.help", "par.z", "par.about", "dev.sensors", "dev.ingestion", "dev.acq", "dev.wiring", "dev.packet", "dev.serverdata"],
+  OPERATOR: [],
+  ENGINEER: []
 };
 function hiddenFor(role, hidden) {
   if (role === "ADMIN" || !hidden) return [];

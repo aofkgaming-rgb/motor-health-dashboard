@@ -129,11 +129,11 @@ export const SECTION_KEYS = SECTIONS.map((s) => s.key);
 
 export type HiddenMatrix = Record<EditableRole, string[]>;
 
-/** Project default: demo data is for the admin only; the Viewer sees no technical detail. */
+/** Project default: demo data is visible to all roles; the Viewer sees no technical detail. */
 export const DEFAULT_HIDDEN: HiddenMatrix = {
-  VIEWER: ['all.demo', 'all.help', 'par.z', 'par.about', 'dev.sensors', 'dev.ingestion', 'dev.acq', 'dev.wiring', 'dev.packet', 'dev.serverdata'],
-  OPERATOR: ['all.demo'],
-  ENGINEER: ['all.demo'],
+  VIEWER: ['all.help', 'par.z', 'par.about', 'dev.sensors', 'dev.ingestion', 'dev.acq', 'dev.wiring', 'dev.packet', 'dev.serverdata'],
+  OPERATOR: [],
+  ENGINEER: [],
 };
 
 export function hiddenFor(role: Role, hidden: HiddenMatrix | undefined): string[] {

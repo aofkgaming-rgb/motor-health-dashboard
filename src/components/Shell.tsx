@@ -67,12 +67,12 @@ export function useNow(intervalMs = 1000) {
 function StatusIndicator({ state, clockOffset }: { state: ServerState | null; clockOffset: number }) {
   const now = useNow() + clockOffset;
   if (!state) return <span className="text-[12.5px] text-[var(--muted)]">Connecting…</span>;
+  if (state.activeSource === 'demo') {
+    return <span className="text-[12.5px] font-medium text-[var(--muted)]">-----</span>;
+  }
   let dot = 'var(--none)';
   let text = 'No device connected';
-  if (state.activeSource === 'demo') {
-    dot = 'var(--text-2)';
-    text = 'Demo data';
-  } else if (state.device) {
+  if (state.device) {
     const age = ago(now - state.device.lastSeen);
     const bench = state.activeSource === 'bench';
     if (state.deviceStatus === 'LIVE') {
@@ -295,7 +295,6 @@ export function Shell({
   alertCount: number;
   children: React.ReactNode;
 }) {
-  const isDemo = state?.activeSource === 'demo';
   const isBench = state?.activeSource === 'bench';
   const monitor = MONITOR.filter((n) => canOpen(user, n.key));
   const isAdmin = user.role === 'ADMIN';
@@ -338,8 +337,6 @@ export function Shell({
           ) : (
             'Motor profile loading…'
           )}
-          <br />
-          Inference on ESP32 (Board B)
         </div>
       </nav>
 
@@ -367,20 +364,6 @@ export function Shell({
             <strong className="font-semibold tracking-wide">BENCH TEST MODE — MOTOR NOT CONNECTED</strong>
             <span className="text-[12.5px]">Real sensor readings from the bench. No health decision, current disabled.</span>
             <InfoButton content={INFO.bench} />
-          </div>
-        )}
-
-        {isDemo && (
-          <div
-            role="status"
-            className="flex items-center gap-2 px-4 lg:px-6 py-2 text-[12.5px] text-[var(--text)] border-b border-[var(--border)]"
-            style={{ background: 'repeating-linear-gradient(135deg, #eef1f5 0 10px, #e6eaf0 10px 20px)' }}
-          >
-            <FlaskConical size={14} className="text-[var(--text-2)]" />
-            <span>
-              <strong className="font-semibold">Demo data.</strong> Simulated by the server — not measured on the motor.
-            </span>
-            <InfoButton content={INFO.demo} />
           </div>
         )}
 
